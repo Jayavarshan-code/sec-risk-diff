@@ -167,3 +167,72 @@ def test_user_agent_is_required_and_must_look_like_contact_info(tmp_path, monkey
 
     monkeypatch.setenv("SEC_USER_AGENT", "Jane Doe jane@company.test")
     assert sec_user_agent(env_file=None) == "Jane Doe jane@company.test"
+
+
+def _block(*rows):
+    """Columnar filings block from (accession, form, filing_date) rows."""
+    return {
+        "accessionNumber": [r[0] for r in rows],
+        "form": [r[1] for r in rows],
+        "filingDate": [r[2] for r in rows],
+        "reportDate": [r[2] for r in rows],
+        "primaryDocument": [f"{r[0]}.htm" for r in rows],
+    }
+
+
+def _paged_handler(urls):
+    """A heavy filer: one 10-K in `recent`, older 10-Ks on separate pages."""
+    submissions = {
+        "cik": "19617",
+        "filings": {
+            "recent": _block(("0001-26-1", "10-K", "2026-02-13"), ("0001-26-2", "8-K", "2026-01-05")),
+            "files": [{"name": "page-001.json"}, {"name": "page-002.json"}, {"name": "page-003.json"}],
+        },
+    }
+    pages = {
+        "page-001.json": _block(("0001-25-9", "8-K", "2025-11-01")),
+        "page-002.json": _block(("0001-25-1", "10-K", "2025-02-14"), ("0001-25-2", "10-Q", "2025-05-01")),
+        "page-003.json": _block(("0001-24-1", "10-K", "2024-02-15")),
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        urls.append(request.url.path)
+        name = request.url.path.rsplit("/", 1)[-1]
+        return httpx.Response(200, json=pages.get(name, submissions))
+
+    return handler
+
+
+def test_older_pages_top_up_a_short_recent_block(tmp_path):
+    urls = []
+    filings = _client(tmp_path, _paged_handler(urls)).latest_10ks(cik="19617", n=2)
+    assert [f.accession for f in filings] == ["0001-26-1", "0001-25-1"]
+    assert all(f.cik == "0000019617" for f in filings)
+
+
+def test_older_pages_stop_as_soon_as_there_are_enough(tmp_path):
+    urls = []
+    _client(tmp_path, _paged_handler(urls)).latest_10ks(cik="19617", n=2)
+    assert "/submissions/page-003.json" not in urls  # page 2 already completed the pair
+
+
+def test_older_pages_are_not_fetched_when_recent_is_enough(tmp_path):
+    urls = []
+    _client(tmp_path, _paged_handler(urls)).latest_10ks(cik="19617", n=1)
+    assert urls == ["/submissions/CIK0000019617.json"]
+
+
+def test_older_pages_can_run_out(tmp_path):
+    urls = []
+    filings = _client(tmp_path, _paged_handler(urls)).latest_10ks(cik="19617", n=5)
+    assert [f.accession for f in filings] == ["0001-26-1", "0001-25-1", "0001-24-1"]
+
+
+def test_a_page_with_several_10ks_never_returns_more_than_asked_for(tmp_path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("page-001.json"):
+            return httpx.Response(200, json=_block(("a", "10-K", "2025-02-01"), ("b", "10-K", "2024-02-01"), ("c", "10-K", "2023-02-01")))
+        return httpx.Response(200, json={"cik": "1", "filings": {"recent": _block(("r", "10-K", "2026-02-01")), "files": [{"name": "page-001.json"}]}})
+
+    filings = _client(tmp_path, handler).latest_10ks(cik="1", n=2)
+    assert [f.accession for f in filings] == ["r", "a"]  # newest from the page, not all three

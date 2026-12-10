@@ -22,6 +22,7 @@ import httpx
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
+SUBMISSIONS_PAGE_URL = "https://data.sec.gov/submissions/{name}"
 ARCHIVE_URL = "https://www.sec.gov/Archives/edgar/data/{cik_int}/{accession_nodash}/{document}"
 
 
@@ -56,28 +57,34 @@ def resolve_cik(tickers_json: dict, ticker: str) -> str:
     raise UnknownTickerError(f"No company with ticker '{ticker}' in EDGAR's ticker list")
 
 
-def select_filings(submissions: dict, *, form: str = "10-K", limit: int = 2) -> list[Filing]:
-    """Newest `limit` filings of exactly `form` from a submissions payload.
-
-    Exact match on purpose: "10-K/A" (an amendment, often partial) and
-    "10-K405"/"10-KT" are different documents and are not silently mixed in.
-    The `recent` block holds the most recent filings, which is always enough
-    for "the last two annual reports".
-    """
-    recent = submissions["filings"]["recent"]
-    cik = str(submissions["cik"]).zfill(10)
+def _filings_in_block(block: dict, cik: str, form: str) -> list[Filing]:
+    """Filings of exactly `form` from one columnar block of a submissions payload."""
     rows = zip(
-        recent["accessionNumber"],
-        recent["form"],
-        recent["filingDate"],
-        recent["reportDate"],
-        recent["primaryDocument"],
+        block["accessionNumber"],
+        block["form"],
+        block["filingDate"],
+        block["reportDate"],
+        block["primaryDocument"],
     )
-    filings = [
+    return [
         Filing(cik=cik, accession=acc, form=f, filing_date=fd, report_date=rd, primary_document=doc)
         for acc, f, fd, rd, doc in rows
         if f == form
     ]
+
+
+def select_filings(submissions: dict, *, form: str = "10-K", limit: int = 2) -> list[Filing]:
+    """Newest `limit` filings of exactly `form` from a submissions payload's
+    `recent` block.
+
+    Exact match on purpose: "10-K/A" (an amendment, often partial) and
+    "10-K405"/"10-KT" are different documents and are not silently mixed in.
+    `recent` is *not* always enough: it holds about a year for a company that
+    files thousands of documents a year (JPMorgan), so a short result must be
+    topped up from the older pages (see EdgarClient.latest_10ks).
+    """
+    cik = str(submissions["cik"]).zfill(10)
+    filings = _filings_in_block(submissions["filings"]["recent"], cik, form)
     filings.sort(key=lambda x: x.filing_date, reverse=True)
     return filings[:limit]
 
@@ -136,7 +143,18 @@ class EdgarClient:
             raise ValueError("give exactly one of ticker or cik")
         cik = str(cik).zfill(10) if cik is not None else self.ticker_to_cik(ticker)
         submissions = self._get(SUBMISSIONS_URL.format(cik=cik)).json()
-        return select_filings(submissions, form="10-K", limit=n)
+        filings = select_filings(submissions, form="10-K", limit=n)
+        # Older filings live on separate pages, listed newest first. Every
+        # filing on a page is older than everything already found, so stop as
+        # soon as there are enough.
+        for page in submissions["filings"].get("files", []):
+            if len(filings) >= n:
+                break
+            block = self._get(SUBMISSIONS_PAGE_URL.format(name=page["name"])).json()
+            found = _filings_in_block(block, cik, "10-K")
+            found.sort(key=lambda x: x.filing_date, reverse=True)
+            filings.extend(found[: n - len(filings)])
+        return filings
 
     def raw_path(self, filing: Filing) -> Path:
         return self.raw_dir / filing.cik / filing.accession / filing.primary_document
