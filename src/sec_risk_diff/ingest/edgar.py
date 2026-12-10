@@ -127,8 +127,14 @@ class EdgarClient:
     def ticker_to_cik(self, ticker: str) -> str:
         return resolve_cik(self._get(TICKERS_URL).json(), ticker)
 
-    def latest_10ks(self, ticker: str, n: int = 2) -> list[Filing]:
-        cik = self.ticker_to_cik(ticker)
+    def latest_10ks(self, ticker: str | None = None, n: int = 2, *, cik: str | None = None) -> list[Filing]:
+        """By ticker, or directly by CIK. A ticker resolves to the company's
+        *current* record: after a holding-company reorganisation that is a
+        new CIK with no 10-K history, and the older 10-Ks sit under the
+        predecessor's CIK, which only `cik=` can reach."""
+        if (ticker is None) == (cik is None):
+            raise ValueError("give exactly one of ticker or cik")
+        cik = str(cik).zfill(10) if cik is not None else self.ticker_to_cik(ticker)
         submissions = self._get(SUBMISSIONS_URL.format(cik=cik)).json()
         return select_filings(submissions, form="10-K", limit=n)
 

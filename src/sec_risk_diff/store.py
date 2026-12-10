@@ -37,6 +37,14 @@ CREATE TABLE IF NOT EXISTS parses (
     quality_flags    TEXT NOT NULL,
     parsed_at        TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS segmentations (
+    accession        TEXT PRIMARY KEY,
+    parser_version   TEXT NOT NULL,
+    risk_count       INTEGER NOT NULL,
+    category_count   INTEGER NOT NULL,
+    notes            TEXT NOT NULL,
+    segmented_at     TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS indexed (
     accession        TEXT PRIMARY KEY,
     embedder         TEXT NOT NULL,
@@ -104,6 +112,21 @@ class Manifest:
         row = self._conn.execute("SELECT * FROM parses WHERE accession = ?", (accession,)).fetchone()
         return dict(row) if row else None
 
+    # -- segmentation ------------------------------------------------------
+
+    def record_segmentation(
+        self, *, accession: str, parser_version: str, risk_count: int, category_count: int, notes: list[str],
+    ) -> None:
+        with self._conn:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO segmentations VALUES (?,?,?,?,?,?)",
+                (accession, parser_version, risk_count, category_count, json.dumps(notes), _now()),
+            )
+
+    def clear_segmentation(self, accession: str) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM segmentations WHERE accession = ?", (accession,))
+
     # -- indexing ----------------------------------------------------------
 
     def needs_index(self, accession: str, text_sha256: str, embedder: str) -> bool:
@@ -124,9 +147,11 @@ class Manifest:
         rows = self._conn.execute(
             """SELECT f.accession, f.cik, f.form, f.report_date, f.filing_date, f.sha256,
                       p.item1a_status, p.quality_flags, p.parser_version,
+                      s.risk_count, s.category_count,
                       i.embedder, i.chunk_count
                FROM filings f
                LEFT JOIN parses p ON p.accession = f.accession
+               LEFT JOIN segmentations s ON s.accession = f.accession
                LEFT JOIN indexed i ON i.accession = f.accession
                ORDER BY f.cik, f.report_date DESC, f.accession"""
         ).fetchall()

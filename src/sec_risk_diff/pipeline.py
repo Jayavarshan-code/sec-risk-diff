@@ -14,12 +14,15 @@ from pathlib import Path
 from sec_risk_diff.chunk import chunk_text
 from sec_risk_diff.embed import Embedder
 from sec_risk_diff.index import VectorIndex
-from sec_risk_diff.parse.html_text import html_to_text
+from sec_risk_diff.parse.html_text import html_to_lines
 from sec_risk_diff.parse.item1a import Item1A, extract_item_1a
-from sec_risk_diff.parse.quality import QualityFlag, QualityThresholds, check_filing, has_errors
+from sec_risk_diff.parse.quality import QualityFlag, QualityThresholds, check_filing, check_segmentation, has_errors
+from sec_risk_diff.segment import Segmentation, segment_item_1a
 from sec_risk_diff.store import Manifest
 
-PARSER_VERSION = "2"  # 2: page footers/headers and the document <title> are stripped from the canonical text
+# 2: page footers/headers and the document <title> are stripped from the canonical text
+# 3: Item 1A is also split into individual risks (risks.json)
+PARSER_VERSION = "3"
 
 
 def _sha256(data: bytes) -> str:
@@ -33,6 +36,7 @@ class Processed:
     flags: list[QualityFlag]
     text_sha256: str
     raw_sha256: str
+    segmentation: Segmentation | None = None  # None when Item 1A was not found
 
 
 def process_filing(
@@ -42,6 +46,7 @@ def process_filing(
     """Writes under processed/<cik>/<accession>/:
       full.txt      canonical clean text; every offset refers to this file
       item1a.txt    the extracted section, only when found
+      risks.json    Item 1A split into individual risks, only when found
       item1a.json   status, offsets, quality flags, hashes, parser version
     The raw path layout is raw/<cik>/<accession>/<document>.
     """
@@ -51,17 +56,32 @@ def process_filing(
 
     raw = raw_path.read_bytes()
     raw_sha = _sha256(raw)
-    text = html_to_text(raw)
+    lines = html_to_lines(raw)
+    text = "\n".join(line.text for line in lines)
     text_sha = _sha256(text.encode("utf-8"))
     result = extract_item_1a(text)
     flags = check_filing(text, result, thresholds)
+    segmentation = segment_item_1a(lines, result) if result.status == "found" else None
+    if segmentation is not None:
+        flags += check_segmentation(segmentation, thresholds)
 
     out_dir = Path(processed_dir) / cik / accession
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "full.txt").write_text(text, encoding="utf-8")
     (out_dir / "item1a.txt").unlink(missing_ok=True)
+    (out_dir / "risks.json").unlink(missing_ok=True)
     if result.status == "found":
         (out_dir / "item1a.txt").write_text(result.text, encoding="utf-8")
+    if segmentation is not None:
+        (out_dir / "risks.json").write_text(
+            json.dumps(
+                {"mode": segmentation.mode, "preamble": segmentation.preamble, "categories": segmentation.categories,
+                 "heading_styles": segmentation.heading_styles, "notes": segmentation.notes,
+                 "risks": [asdict(risk) for risk in segmentation.risks]},
+                indent=2, ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
     flag_dicts = [asdict(f) for f in flags]
     (out_dir / "item1a.json").write_text(
         json.dumps(
@@ -80,7 +100,14 @@ def process_filing(
             text_chars=len(text), item1a_status=result.status, item1a_start=result.start,
             item1a_end=result.end, flags=flag_dicts,
         )
-    return Processed(result, out_dir, flags, text_sha, raw_sha)
+        if segmentation is not None:
+            manifest.record_segmentation(
+                accession=accession, parser_version=PARSER_VERSION, risk_count=len(segmentation.risks),
+                category_count=len(segmentation.categories), notes=segmentation.notes,
+            )
+        else:
+            manifest.clear_segmentation(accession)
+    return Processed(result, out_dir, flags, text_sha, raw_sha, segmentation)
 
 
 @dataclass(frozen=True)

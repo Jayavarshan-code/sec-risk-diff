@@ -113,6 +113,45 @@ def test_gives_up_after_the_retry_limit(tmp_path):
         client.ticker_to_cik("AAPL")
 
 
+def test_latest_10ks_by_cik_skips_the_ticker_lookup_and_pads_the_cik(tmp_path):
+    urls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        urls.append(str(request.url))
+        return httpx.Response(200, json=SUBMISSIONS)
+
+    filings = _client(tmp_path, handler).latest_10ks(cik="320193", n=2)
+    assert [f.accession for f in filings] == ["0000320193-23-000106", "0000320193-22-000108"]
+    assert urls == ["https://data.sec.gov/submissions/CIK0000320193.json"]  # padded, and no company_tickers.json call
+
+
+def test_latest_10ks_needs_exactly_one_of_ticker_or_cik(tmp_path):
+    client = _client(tmp_path, lambda r: httpx.Response(200, json=SUBMISSIONS))
+    with pytest.raises(ValueError):
+        client.latest_10ks()
+    with pytest.raises(ValueError):
+        client.latest_10ks("AAPL", cik="320193")
+
+
+def test_cli_explains_an_empty_result_in_terms_of_company_reorganisations(monkeypatch, capsys):
+    """Real case: the ticker XOM now points at a new holding company that has
+    no 10-K yet; the 10-Ks are under the predecessor's CIK."""
+    from sec_risk_diff import cli, config
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs): pass
+        def latest_10ks(self, ticker=None, n=2, *, cik=None): return []
+        def close(self): pass
+
+    monkeypatch.setattr(cli, "EdgarClient", FakeClient)
+    monkeypatch.setattr(config, "sec_user_agent", lambda *a, **k: "Test Runner test@example.com")
+    monkeypatch.setattr(cli, "Manifest", lambda path: type("M", (), {"close": lambda self: None})())
+    assert cli.main(["fetch", "XOM"]) == 1
+    err = capsys.readouterr().err
+    assert "No 10-K filings found for XOM" in err and "predecessor" in err and "--cik" in err
+    assert cli.main(["fetch"]) == 2  # neither ticker nor --cik
+
+
 def test_user_agent_is_required_and_must_look_like_contact_info(tmp_path, monkeypatch):
     monkeypatch.delenv("SEC_USER_AGENT", raising=False)
     with pytest.raises(MissingUserAgentError):

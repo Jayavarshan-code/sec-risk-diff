@@ -26,9 +26,18 @@ def _fetch(args: argparse.Namespace) -> int:
     client = EdgarClient(config.sec_user_agent(), raw_dir=config.RAW_DIR)
     manifest = Manifest(config.MANIFEST_PATH)
     try:
-        filings = client.latest_10ks(args.ticker, n=args.n)
+        if (args.ticker is None) == (args.cik is None):
+            print("error: give either a ticker or --cik", file=sys.stderr)
+            return 2
+        filings = client.latest_10ks(args.ticker, n=args.n, cik=args.cik)
         if not filings:
-            print(f"No 10-K filings found for {args.ticker}", file=sys.stderr)
+            print(
+                f"No 10-K filings found for {args.ticker or args.cik}.\n"
+                "If the company reorganised under a new holding company, the ticker now points at the new "
+                "record, and the older 10-Ks are filed under the predecessor's CIK. Look the predecessor up "
+                "on sec.gov and run: fetch --cik <predecessor CIK>",
+                file=sys.stderr,
+            )
             return 1
         for filing in filings:
             raw_path = client.download(filing)
@@ -40,6 +49,7 @@ def _fetch(args: argparse.Namespace) -> int:
             processed = process_filing(raw_path, config.PROCESSED_DIR, manifest=manifest)
             print(f"{filing.accession}  period {filing.report_date}  filed {filing.filing_date}")
             print(f"  item 1A: {processed.item1a.status} ({processed.item1a.detail})")
+            _print_segmentation(processed.segmentation)
             for flag in processed.flags:
                 print(f"  [{flag.severity}] {flag.code}: {flag.detail}")
             print(f"  processed: {processed.out_dir}")
@@ -56,10 +66,38 @@ def _extract(args: argparse.Namespace) -> int:
     finally:
         manifest.close()
     print(f"item 1A: {processed.item1a.status} ({processed.item1a.detail})")
+    _print_segmentation(processed.segmentation, indent="")
     for flag in processed.flags:
         print(f"[{flag.severity}] {flag.code}: {flag.detail}")
     print(f"processed: {processed.out_dir}")
     return 0 if processed.item1a.status == "found" else 1
+
+
+def _print_segmentation(segmentation, indent: str = "  ") -> None:
+    if segmentation is None:
+        return
+    print(f"{indent}risks:    {len(segmentation.risks)} in {len(segmentation.categories)} categories "
+          f"({segmentation.mode} mode, heading styles {segmentation.heading_styles or 'none'})")
+    for note in segmentation.notes:
+        print(f"{indent}note:     {note}")
+
+
+def _risks(args: argparse.Namespace) -> int:
+    matches = sorted(config.PROCESSED_DIR.glob(f"*/{args.accession}/risks.json"))
+    if not matches:
+        print(f"error: no risks.json for accession {args.accession}; run `fetch` or `extract` first", file=sys.stderr)
+        return 2
+    data = json.loads(matches[0].read_text(encoding="utf-8"))
+    print(f"{len(data['risks'])} risks, {len(data['categories'])} categories, styles {data['heading_styles']}")
+    for note in data["notes"]:
+        print(f"note: {note}")
+    current = object()
+    for risk in data["risks"]:
+        if risk["category"] != current:
+            current = risk["category"]
+            print(f"[{current}]")
+        print(f"  {risk['index'] + 1:3d}. ({len(risk['body']):6d} chars) {risk['heading'][:args.width]}")
+    return 0
 
 
 def _index(args: argparse.Namespace) -> int:
@@ -121,8 +159,9 @@ def _status(_: argparse.Namespace) -> int:
     for row in rows:
         flags = [f["code"] for f in json.loads(row["quality_flags"])] if row["quality_flags"] else []
         indexed = f"{row['chunk_count']} chunks via {row['embedder']}" if row["embedder"] else "not indexed"
+        risks = f"{row['risk_count']} risks" if row["risk_count"] is not None else "no risks split"
         print(f"{row['cik']} {row['accession']} {row['form'] or '?'} period {row['report_date'] or '?'} "
-              f"| item1A {row['item1a_status'] or 'not parsed'} | flags {flags or 'none'} | {indexed}")
+              f"| item1A {row['item1a_status'] or 'not parsed'} | {risks} | flags {flags or 'none'} | {indexed}")
     return 0
 
 
@@ -131,7 +170,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     fetch = sub.add_parser("fetch", help="download a company's latest 10-Ks, parse them, record lineage")
-    fetch.add_argument("ticker")
+    fetch.add_argument("ticker", nargs="?", help="stock ticker, e.g. AAPL (or use --cik)")
+    fetch.add_argument("--cik", help="SEC company ID, for a predecessor company a ticker no longer reaches")
     fetch.add_argument("-n", type=int, default=2, help="how many recent 10-Ks (default 2)")
     fetch.set_defaults(func=_fetch)
 
@@ -150,6 +190,11 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("-k", type=int, default=5)
     search.add_argument("--embedder", choices=["ollama", "hash"], default="ollama")
     search.set_defaults(func=_search)
+
+    risks = sub.add_parser("risks", help="list the individual risks found in a parsed filing, by category")
+    risks.add_argument("accession")
+    risks.add_argument("--width", type=int, default=100, help="how many characters of each heading to show")
+    risks.set_defaults(func=_risks)
 
     status = sub.add_parser("status", help="show what has been ingested, parsed and indexed")
     status.set_defaults(func=_status)
