@@ -33,6 +33,12 @@ class HashingEmbedder:
         self.dim = dim
         self.name = f"hash-{dim}"
 
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self.embed(texts)
+
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        return self.embed(texts)
+
     def embed(self, texts: list[str]) -> list[list[float]]:
         vectors = []
         for text in texts:
@@ -47,15 +53,30 @@ class HashingEmbedder:
 
 
 class OllamaEmbedder:
+    """`document_prefix` / `query_prefix`: some retrieval models (the nomic family)
+    are trained with a task prefix on stored text and on questions, e.g.
+    "search_document: " and "search_query: ". They change the vectors, so they
+    are part of the embedder's name: vectors made with different prefixes must
+    never be compared."""
+
     def __init__(
         self, model: str = "nomic-embed-text", base_url: str = "http://localhost:11434", *,
+        document_prefix: str = "", query_prefix: str = "",
         batch_size: int = 32, timeout: float = 120.0, transport: httpx.BaseTransport | None = None,
     ):
         self.model = model
-        self.name = f"ollama:{model}"
+        self.document_prefix = document_prefix
+        self.query_prefix = query_prefix
+        self.name = f"ollama:{model}" + ("+prefix" if document_prefix or query_prefix else "")
         self.base_url = base_url.rstrip("/")
         self.batch_size = batch_size
         self._client = httpx.Client(timeout=timeout, transport=transport)
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self.embed([self.document_prefix + t for t in texts])
+
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        return self.embed([self.query_prefix + t for t in texts])
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         vectors: list[list[float]] = []

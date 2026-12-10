@@ -91,3 +91,32 @@ def chunk_text(text: str, *, max_chars: int = 1800, overlap_chars: int = 200) ->
                 next_start = candidate
                 break
         i = next_start
+
+
+@dataclass(frozen=True)
+class RiskChunk:
+    risk_idx: int
+    start: int  # offsets into the filing's full text
+    end: int
+    text: str  # == full_text[start:end]
+
+
+def risk_chunks(risks, full_text: str, *, max_chars: int = 2400, overlap_chars: int = 200) -> list[RiskChunk]:
+    """One chunk per risk when it fits, else the risk split into overlapping pieces.
+
+    A risk is the natural unit of meaning, so retrieval should return whole
+    risks wherever possible; a fixed-size window would cut across them. Every
+    chunk is an exact slice of `full_text`, so a quote found in it can be
+    located in the filing.
+    """
+    out: list[RiskChunk] = []
+    for risk in risks:
+        span = full_text[risk.start:risk.end]
+        if not span.strip():
+            continue
+        if len(span) <= max_chars:
+            out.append(RiskChunk(risk.index, risk.start, risk.end, span))
+            continue
+        for piece in chunk_text(span, max_chars=max_chars, overlap_chars=overlap_chars):
+            out.append(RiskChunk(risk.index, risk.start + piece.start, risk.start + piece.end, piece.text))
+    return out

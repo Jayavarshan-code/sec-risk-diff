@@ -1,0 +1,464 @@
+{
+  "description": "Retrieval questions with gold risks. Gold was assigned by reading risk HEADINGS only, before any retrieval was run. Other risks may also mention the topic in their body; those count as misses, so recall here is conservative.",
+  "labeller": "Claude, from headings; one labeller, not independently reviewed.",
+  "questions": [
+    {
+      "id": "apple-tariffs",
+      "question": "How could tariffs and trade disputes affect the company?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 1
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 1
+        }
+      ]
+    },
+    {
+      "id": "apple-outsourcing",
+      "question": "What risks come from relying on outsourcing partners to manufacture products?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 4
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 4
+        }
+      ]
+    },
+    {
+      "id": "apple-components",
+      "question": "Can the company obtain enough components in sufficient quantities?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 5
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 5
+        }
+      ]
+    },
+    {
+      "id": "apple-cyber",
+      "question": "How could cybersecurity incidents or data breaches harm the company?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 14
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 14
+        }
+      ]
+    },
+    {
+      "id": "apple-dollar",
+      "question": "How does the strength of the U.S. dollar affect financial results?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 22
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 23
+        }
+      ]
+    },
+    {
+      "id": "apple-tax",
+      "question": "What is the company worried about regarding changes in taxes?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 25
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 26
+        }
+      ]
+    },
+    {
+      "id": "apple-ai",
+      "question": "Does the company face risks from artificial intelligence?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 16
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 6
+        }
+      ]
+    },
+    {
+      "id": "apple-developers",
+      "question": "What risks come from depending on third-party software developers?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 9
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 9
+        }
+      ]
+    },
+    {
+      "id": "apple-talent",
+      "question": "How could losing key employees affect the company?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 11
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 11
+        }
+      ]
+    },
+    {
+      "id": "apple-scrutiny",
+      "question": "What regulatory and political scrutiny does the technology industry face?",
+      "cik": "0000320193",
+      "gold": [
+        {
+          "accession": "0000320193-25-000079",
+          "idx": 19
+        },
+        {
+          "accession": "0000320193-26-000026",
+          "idx": 20
+        }
+      ]
+    },
+    {
+      "id": "msft-competition",
+      "question": "How does intense competition affect the business?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 0
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 0
+        }
+      ]
+    },
+    {
+      "id": "msft-cloud-ai",
+      "question": "What risks come with the heavy investment in cloud and AI?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 1
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 1
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 2
+        }
+      ]
+    },
+    {
+      "id": "msft-ai-use",
+      "question": "What could go wrong with how AI is developed and used, such as reputational harm or liability?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 9
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 10
+        }
+      ]
+    },
+    {
+      "id": "msft-cyber",
+      "question": "How could cyberattacks and security vulnerabilities harm the company?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 4
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 5
+        }
+      ]
+    },
+    {
+      "id": "msft-privacy",
+      "question": "What are the risks around misuse or disclosure of personal data?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 5
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 6
+        }
+      ]
+    },
+    {
+      "id": "msft-ip-claims",
+      "question": "Could other companies claim that the products infringe their patents?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 17
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 20
+        }
+      ]
+    },
+    {
+      "id": "msft-government",
+      "question": "What uncertainties come from selling to government customers?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 14
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 17
+        }
+      ]
+    },
+    {
+      "id": "msft-infrastructure",
+      "question": "What outage or capacity problems could the company experience in its infrastructure?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 10
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 11
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 13
+        }
+      ]
+    },
+    {
+      "id": "msft-catastrophe",
+      "question": "How could natural disasters or geopolitical conditions disrupt the business?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 20
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 23
+        }
+      ]
+    },
+    {
+      "id": "msft-tax",
+      "question": "Is there a risk of additional tax liabilities?",
+      "cik": "0000789019",
+      "gold": [
+        {
+          "accession": "0000950170-25-100235",
+          "idx": 15
+        },
+        {
+          "accession": "0001193125-26-323660",
+          "idx": 18
+        }
+      ]
+    },
+    {
+      "id": "jpm-cyber",
+      "question": "How could a successful cyber attack affect the bank and its customers?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 21
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 23
+        }
+      ]
+    },
+    {
+      "id": "jpm-ratings",
+      "question": "What happens to funding costs if the credit rating is downgraded?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 18
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 19
+        }
+      ]
+    },
+    {
+      "id": "jpm-rates",
+      "question": "How might changes in interest rates affect earnings?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 11
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 12
+        }
+      ]
+    },
+    {
+      "id": "jpm-climate",
+      "question": "What does the bank say about climate change?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 33
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 36
+        }
+      ]
+    },
+    {
+      "id": "jpm-conduct",
+      "question": "How could misconduct by employees lead to litigation or regulatory action?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 34
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 37
+        }
+      ]
+    },
+    {
+      "id": "jpm-resolution",
+      "question": "What happens to holders of debt and equity if the holding company enters resolution?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 6
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 7
+        }
+      ]
+    },
+    {
+      "id": "jpm-conflicts",
+      "question": "What are the risks of conflicts of interest and failing fiduciary duties?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 36
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 39
+        }
+      ]
+    },
+    {
+      "id": "jpm-war",
+      "question": "What risks come from war or hostilities between countries?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 37
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 40
+        }
+      ]
+    },
+    {
+      "id": "jpm-subsidiaries",
+      "question": "Why does the parent company depend on its subsidiaries for funding?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 17
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 18
+        }
+      ]
+    },
+    {
+      "id": "jpm-vendors",
+      "question": "What risks come from using vendors and third-party service providers?",
+      "cik": "0000019617",
+      "gold": [
+        {
+          "accession": "0000019617-25-000270",
+          "idx": 27
+        },
+        {
+          "accession": "0001628280-26-008131",
+          "idx": 29
+        }
+      ]
+    }
+  ]
+}
