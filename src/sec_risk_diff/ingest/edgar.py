@@ -107,6 +107,7 @@ class EdgarClient:
         self.retries = retries
         self.backoff = backoff
         self._last_request = 0.0
+        self._submissions_cache: dict[str, dict] = {}
         self._client = httpx.Client(
             headers={"User-Agent": user_agent, "Accept-Encoding": "gzip, deflate"},
             timeout=30.0,
@@ -134,6 +135,18 @@ class EdgarClient:
     def ticker_to_cik(self, ticker: str) -> str:
         return resolve_cik(self._get(TICKERS_URL).json(), ticker)
 
+    def _submissions(self, cik: str) -> dict:
+        """The company's submissions payload, fetched once per client."""
+        if cik not in self._submissions_cache:
+            self._submissions_cache[cik] = self._get(SUBMISSIONS_URL.format(cik=cik)).json()
+        return self._submissions_cache[cik]
+
+    def company_info(self, cik: str) -> dict:
+        """Name and tickers as EDGAR lists them (no extra request after latest_10ks)."""
+        cik = str(cik).zfill(10)
+        payload = self._submissions(cik)
+        return {"cik": cik, "name": payload.get("name") or None, "tickers": payload.get("tickers") or []}
+
     def latest_10ks(self, ticker: str | None = None, n: int = 2, *, cik: str | None = None) -> list[Filing]:
         """By ticker, or directly by CIK. A ticker resolves to the company's
         *current* record: after a holding-company reorganisation that is a
@@ -142,7 +155,7 @@ class EdgarClient:
         if (ticker is None) == (cik is None):
             raise ValueError("give exactly one of ticker or cik")
         cik = str(cik).zfill(10) if cik is not None else self.ticker_to_cik(ticker)
-        submissions = self._get(SUBMISSIONS_URL.format(cik=cik)).json()
+        submissions = self._submissions(cik)
         filings = select_filings(submissions, form="10-K", limit=n)
         # Older filings live on separate pages, listed newest first. Every
         # filing on a page is older than everything already found, so stop as

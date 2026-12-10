@@ -236,3 +236,22 @@ def test_a_page_with_several_10ks_never_returns_more_than_asked_for(tmp_path):
 
     filings = _client(tmp_path, handler).latest_10ks(cik="1", n=2)
     assert [f.accession for f in filings] == ["r", "a"]  # newest from the page, not all three
+
+
+def test_company_info_comes_from_the_same_request_as_the_filing_list(tmp_path):
+    urls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        urls.append(request.url.path)
+        return httpx.Response(200, json={**SUBMISSIONS, "name": "Apple Inc.", "tickers": ["AAPL"]})
+
+    client = _client(tmp_path, handler)
+    client.latest_10ks(cik="320193", n=2)
+    info = client.company_info("320193")
+    assert info == {"cik": "0000320193", "name": "Apple Inc.", "tickers": ["AAPL"]}
+    assert urls == ["/submissions/CIK0000320193.json"]  # one request, not two
+
+
+def test_company_info_tolerates_missing_name_and_tickers(tmp_path):
+    client = _client(tmp_path, lambda r: httpx.Response(200, json=SUBMISSIONS))
+    assert client.company_info("320193") == {"cik": "0000320193", "name": None, "tickers": []}
