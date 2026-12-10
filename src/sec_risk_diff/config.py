@@ -14,6 +14,20 @@ MANIFEST_PATH = DATA_DIR / "manifest.db"
 DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 
 
+def gemini_api_key(env_file: Path | None = DEFAULT_ENV_FILE) -> str | None:
+    """The Gemini key from the environment or `.env`; None when not set."""
+    if env_file is not None:
+        load_dotenv(env_file)
+    return os.environ.get("GEMINI_API_KEY", "").strip() or None
+
+
+def ollama_base_url(env_file: Path | None = DEFAULT_ENV_FILE) -> str:
+    """Where Ollama runs: `OLLAMA_BASE_URL` (e.g. a Colab tunnel) or this machine."""
+    if env_file is not None:
+        load_dotenv(env_file)
+    return os.environ.get("OLLAMA_BASE_URL", "").strip() or "http://localhost:11434"
+
+
 class MissingUserAgentError(RuntimeError):
     pass
 
