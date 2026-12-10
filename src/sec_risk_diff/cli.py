@@ -2,9 +2,15 @@ import argparse
 import hashlib
 import json
 import sys
+import time
 from pathlib import Path
 
 from sec_risk_diff import config
+from sec_risk_diff.align import MATCH_MIN, UNCHANGED, UNCHANGED_MIN_RATIO, align as align_risks, summarize
+from sec_risk_diff.analyze import analyze
+from sec_risk_diff.evaluate import AnswerKeyError, evaluate
+from sec_risk_diff.llm import LLMError, OllamaLLM
+from sec_risk_diff.segment import Risk
 from sec_risk_diff.embed import EmbeddingError, HashingEmbedder, OllamaEmbedder
 from sec_risk_diff.index import VectorIndex
 from sec_risk_diff.ingest.edgar import EdgarClient
@@ -98,6 +104,86 @@ def _risks(args: argparse.Namespace) -> int:
             print(f"[{current}]")
         print(f"  {risk['index'] + 1:3d}. ({len(risk['body']):6d} chars) {risk['heading'][:args.width]}")
     return 0
+
+
+def _load_risks(accession: str) -> list[Risk] | None:
+    found = sorted(config.PROCESSED_DIR.glob(f"*/{accession}/risks.json"))
+    if not found:
+        print(f"error: no risks.json for accession {accession}; run `fetch` or `extract` first", file=sys.stderr)
+        return None
+    data = json.loads(found[0].read_text(encoding="utf-8"))
+    return [Risk(**r) for r in data["risks"]]
+
+
+def _analyze(args: argparse.Namespace) -> int:
+    old_dir = next(iter(sorted(config.PROCESSED_DIR.glob(f"*/{args.old}"))), None)
+    new_dir = next(iter(sorted(config.PROCESSED_DIR.glob(f"*/{args.new}"))), None)
+    old = _load_risks(args.old)
+    new = _load_risks(args.new)
+    if old is None or new is None:
+        return 2
+    old_text = (old_dir / "full.txt").read_text(encoding="utf-8")
+    new_text = (new_dir / "full.txt").read_text(encoding="utf-8")
+    matches = align_risks(old, new)
+    llm = OllamaLLM(args.model)
+    todo = [m for m in matches if m.label != UNCHANGED]
+    print(f"{len(todo)} changed risks to analyse with {llm.name}"
+          + (f" (first {args.limit})" if args.limit else ""))
+    started = time.monotonic()
+    try:
+        findings = analyze(matches, old_filing_text=old_text, new_filing_text=new_text, llm=llm, limit=args.limit)
+    except LLMError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    out = Path(args.out) if args.out else config.DATA_DIR / "reports" / f"{args.new}_vs_{args.old}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"old": args.old, "new": args.new, "model": llm.name,
+                               "findings": [f.to_dict() for f in findings]}, indent=2), encoding="utf-8")
+    counts: dict[str, int] = {}
+    for f in findings:
+        counts[f.status] = counts.get(f.status, 0) + 1
+    print(f"done in {time.monotonic() - started:.0f}s: " + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
+    print(f"wrote {out}")
+    return 0
+
+
+def _align(args: argparse.Namespace) -> int:
+    old = _load_risks(args.old)
+    new = _load_risks(args.new)
+    if old is None or new is None:
+        return 2
+    matches = align_risks(old, new, match_min=args.match_min)
+    counts = summarize(matches)
+    print(f"{len(old)} old risks, {len(new)} new risks -> "
+          + ", ".join(f"{n} {label}" for label, n in counts.items()))
+    for m in matches:
+        if m.label == UNCHANGED and not args.all:
+            continue
+        old_h = m.old.heading[:args.width] if m.old else "-"
+        new_h = m.new.heading[:args.width] if m.new else "-"
+        print(f"{m.label:9} score {m.score:.2f} text {m.ratio:.2f} | old: {old_h}")
+        print(f"{'':9} {'':23} | new: {new_h}")
+    return 0
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    key = json.loads(Path(args.key).read_text(encoding="utf-8"))
+    old = _load_risks(key["old_accession"])
+    new = _load_risks(key["new_accession"])
+    if old is None or new is None:
+        return 2
+    matches = align_risks(old, new, match_min=args.match_min, unchanged_min_ratio=args.unchanged_ratio)
+    try:
+        report = evaluate(key, matches, len(old), len(new))
+    except AnswerKeyError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"pairing: {report.pairing_correct}/{report.pairing_total} correct")
+    print(f"label:   {report.label_correct}/{report.label_total} correct (unchanged vs modified, on correctly paired risks)")
+    print(f"         {report.high_correct}/{report.high_total} on high-confidence key entries only")
+    for d in report.disagreements:
+        print(f"  {d.kind} old={d.old} new={d.new}: key says {d.expected}, got {d.got} [{d.confidence}] {d.note}")
+    return 0 if not report.disagreements else 1
 
 
 def _index(args: argparse.Namespace) -> int:
@@ -195,6 +281,28 @@ def main(argv: list[str] | None = None) -> int:
     risks.add_argument("accession")
     risks.add_argument("--width", type=int, default=100, help="how many characters of each heading to show")
     risks.set_defaults(func=_risks)
+
+    align_cmd = sub.add_parser("align", help="match two filings' risks and label each unchanged/modified/new/removed")
+    align_cmd.add_argument("old", help="accession of the earlier filing")
+    align_cmd.add_argument("new", help="accession of the later filing")
+    align_cmd.add_argument("--match-min", type=float, default=MATCH_MIN, help="minimum similarity to pair two risks")
+    align_cmd.add_argument("--width", type=int, default=90)
+    align_cmd.add_argument("--all", action="store_true", help="also list unchanged risks")
+    align_cmd.set_defaults(func=_align)
+
+    analyze_cmd = sub.add_parser("analyze", help="explain each changed risk with a local LLM; every quote is verified against the filing")
+    analyze_cmd.add_argument("old", help="accession of the earlier filing")
+    analyze_cmd.add_argument("new", help="accession of the later filing")
+    analyze_cmd.add_argument("--model", default="qwen3:8b", help="Ollama chat model")
+    analyze_cmd.add_argument("--limit", type=int, help="only analyse the first N changed risks")
+    analyze_cmd.add_argument("--out", help="where to write the findings JSON")
+    analyze_cmd.set_defaults(func=_analyze)
+
+    evaluate_cmd = sub.add_parser("evaluate", help="score alignment against a hand-labelled answer key")
+    evaluate_cmd.add_argument("key", help="path to an eval/*.json answer key")
+    evaluate_cmd.add_argument("--match-min", type=float, default=MATCH_MIN)
+    evaluate_cmd.add_argument("--unchanged-ratio", type=float, default=UNCHANGED_MIN_RATIO)
+    evaluate_cmd.set_defaults(func=_evaluate)
 
     status = sub.add_parser("status", help="show what has been ingested, parsed and indexed")
     status.set_defaults(func=_status)

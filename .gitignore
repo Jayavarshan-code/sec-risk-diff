@@ -5,8 +5,7 @@ __pycache__/
 *.pyc
 
 # downloaded filings and derived data are reproducible, not source
-data/raw/
-data/processed/
+data/
 
 # local databases
 *.db

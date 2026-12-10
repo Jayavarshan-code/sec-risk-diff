@@ -1,0 +1,40 @@
+{
+  "description": "Hand-labelled alignment of Apple's risk factors, FY2025 10-K (old) to FY2026 10-K (new). Indexes are the risk 'index' in each filing's risks.json.",
+  "old_accession": "0000320193-25-000079",
+  "new_accession": "0000320193-26-000026",
+  "labeller": "Claude, from the full headings of both filings and a word-level diff of every pair. One labeller only; not independently reviewed.",
+  "rule": "Pairing: two risks are the same risk if they address the same subject under the same heading idea. Label: 'unchanged' = the risk says the same thing (identical, or only a synonym swap, punctuation, a rolled-forward date, or a stray word). 'modified' = it says something different: a fact, item, example or scope was added or removed, or the meaning shifted. 'confidence: borderline' marks pairs where a reasonable reader could pick the other label.",
+  "pairs": [
+    {"old": 0, "new": 0, "label": "modified", "confidence": "high", "note": "Heading shortened; redundant sentence and consequence clause dropped; outcomes list reworded."},
+    {"old": 1, "new": 1, "label": "modified", "confidence": "high", "note": "Tariff section restructured; adds AI technology export controls, single-source regions, tariff-refund risk, data centers."},
+    {"old": 2, "new": 2, "label": "modified", "confidence": "high", "note": "'products and services' broadened to include technologies; sentences added/removed."},
+    {"old": 3, "new": 3, "label": "modified", "confidence": "high", "note": "Scope widened from products and services to include technologies."},
+    {"old": 4, "new": 4, "label": "modified", "confidence": "borderline", "note": "Mostly trimmed boilerplate; also drops the reference to the supplier code of conduct."},
+    {"old": 5, "new": 5, "label": "modified", "confidence": "high", "note": "Adds compute capacity and storage resources; section more than doubles in length."},
+    {"old": 6, "new": 6, "label": "modified", "confidence": "high", "note": "Adds AI technologies and features to defects risk."},
+    {"old": 7, "new": 7, "label": "modified", "confidence": "high", "note": "Drops the fact that component orders are typically for periods up to 150 days."},
+    {"old": 8, "new": 8, "label": "modified", "confidence": "high", "note": "Adds allegations of infringement against the Company and related wording."},
+    {"old": 9, "new": 9, "label": "modified", "confidence": "high", "note": "Adds App Store third-party distribution discussion; device list changed."},
+    {"old": 10, "new": 10, "label": "modified", "confidence": "borderline", "note": "Heading reworded ('Failure to...' to 'may be unable to...') and consequence clause dropped; same risk."},
+    {"old": 11, "new": 11, "label": "modified", "confidence": "high", "note": "'can' becomes 'have led and are expected to continue to'; meaning shifted."},
+    {"old": 12, "new": 12, "label": "unchanged", "confidence": "high", "note": "Only 'impact' to 'affect' and a stray 'at'."},
+    {"old": 13, "new": 13, "label": "modified", "confidence": "high", "note": "Adds a sentence on enterprise resource planning upgrades."},
+    {"old": 14, "new": 14, "label": "modified", "confidence": "high", "note": "Heading changed to state incidents are experienced; sharing with third parties added."},
+    {"old": 15, "new": 15, "label": "modified", "confidence": "high", "note": "Drops 'risky and may not be successful' and consequence wording; adds management-efforts wording."},
+    {"old": 16, "new": 17, "label": "modified", "confidence": "high", "note": "Heading rewritten; adds intellectual property claims; roughly 60% longer."},
+    {"old": 17, "new": 18, "label": "modified", "confidence": "high", "note": "Heading changed; adds gift cards, data centers, AI and other regulatory items."},
+    {"old": 18, "new": 19, "label": "modified", "confidence": "borderline", "note": "Three list items added: 'products and services', 'court orders', 'regulators'. Small, but each adds scope."},
+    {"old": 19, "new": 20, "label": "modified", "confidence": "high", "note": "Adds court-ordered injunction and external-link purchase wording; much longer."},
+    {"old": 20, "new": 21, "label": "modified", "confidence": "high", "note": "Adds China data localization example and license suspension or revocation."},
+    {"old": 21, "new": 22, "label": "modified", "confidence": "high", "note": "Adds results of operations and component supply constraints and rising costs."},
+    {"old": 22, "new": 23, "label": "unchanged", "confidence": "high", "note": "Identical text."},
+    {"old": 23, "new": 24, "label": "unchanged", "confidence": "high", "note": "'impact' to 'effect' and a stray 'business,'."},
+    {"old": 24, "new": 25, "label": "unchanged", "confidence": "high", "note": "Balance date rolled forward and a stray 'business,'."},
+    {"old": 25, "new": 26, "label": "unchanged", "confidence": "high", "note": "Identical text."},
+    {"old": 26, "new": 27, "label": "modified", "confidence": "high", "note": "Reworded to say the price reflects investor expectations; repurchase-program wording changed."}
+  ],
+  "new_only": [
+    {"new": 16, "confidence": "high", "note": "Artificial intelligence risk: no counterpart in FY2025."}
+  ],
+  "removed_only": []
+}

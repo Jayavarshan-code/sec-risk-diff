@@ -3,9 +3,11 @@
 What changed in a company's 10-K risk factors between two years, with every
 claim backed by a verbatim quote from the filing.
 
-**Status:** ingestion, preprocessing and **risk segmentation** are built and
-have been run on real filings from 8 companies (10 filings). Aligning years, LLM analysis,
-quote verification and the report are not started. 120 tests, all offline.
+**Status:** ingestion, preprocessing, **risk segmentation**, **year-over-year
+alignment**, **quote verification** and **LLM analysis** are built. Segmentation
+has been run on real filings from 8 companies; alignment is scored against a
+hand-labelled Apple FY2025 to FY2026 answer key. The report is not started.
+190 tests, all offline (the model is faked in tests).
 
 ## Pipeline
 
@@ -18,7 +20,10 @@ quote verification and the report are not started. 120 tests, all offline.
 6 Chunk     paragraph-aware, overlapping, exact character offsets                          done
 7 Embed     Ollama model (semantic) or hashing baseline (offline)                          done
 8 Index     in-memory cosine index with metadata filters, saved to disk                    done
--- the engine: align years -> LLM on changed risks -> verify quotes -> report --           todo
+9 Align     match each risk to last year's; label unchanged / modified / new / removed    done
+10 Analyse  local LLM explains each changed risk and cites quotes                          done
+11 Verify   code checks every quote exists verbatim in the cited risk, with exact offsets   done
+12 Report   readable year-over-year report                                                  todo
 ```
 
 Design rule: code does everything it can do exactly. The LLM only does
@@ -64,6 +69,10 @@ Synthetic fixtures passed every time; real filings found things they could not.
 - **A ticker points at the company's *current* record.** `XOM` now resolves
   to a holding company formed in 2026 with no 10-K yet; the 10-Ks are under
   the predecessor's CIK. `fetch --cik 0000034088` reaches them.
+- **EDGAR's "recent filings" list is not always enough.** For JPMorgan it
+  holds 26,395 rows but only about a year, so last year's 10-K was missing and
+  `fetch` quietly returned one filing. Older filings sit on separate pages;
+  `latest_10ks` now walks them newest-first and stops as soon as it has enough.
 - **Quality flags caught what unit tests did not:** an oversized risk
   (Microsoft, before the fix; now Nvidia) and topic-label headings (Exxon).
 
@@ -92,8 +101,39 @@ python -m sec_risk_diff risks <accession>          # list the risks found, by ca
 python -m sec_risk_diff index [--embedder hash]    # chunk + embed + index (hash = offline baseline)
 python -m sec_risk_diff search "ransomware" -k 3   # sanity-check retrieval
 python -m sec_risk_diff status                     # what is ingested, parsed, segmented, flagged, indexed
-python -m pytest                                   # 120 tests, offline
+python -m sec_risk_diff align <old> <new>          # label each risk unchanged/modified/new/removed (no LLM)
+python -m sec_risk_diff evaluate eval/apple_fy2025_fy2026.json   # score alignment against the answer key
+python -m sec_risk_diff analyze <old> <new> [--limit N]          # local LLM + verified quotes -> data/reports/
+python -m pytest                                   # 190 tests, offline
 ```
+
+## Align, verify, analyse
+
+**Alignment (`align.py`)** is pure code. It scores every old/new risk pair by
+TF-IDF word overlap, pairs them one-to-one best-first above a 0.35 cutoff, and
+calls a pair `unchanged` if the normalised text is at least 98% identical,
+otherwise `modified`. It cannot tell a cosmetic edit from a dropped fact, and it
+cannot match a risk that was reworded beyond recognition; those are the limits
+of word overlap.
+
+**Evaluation (`evaluate.py`, `eval/`)** scores alignment against a hand-labelled
+key. On Apple FY2025 to FY2026 (28 risk decisions, one labeller):
+pairing 28/28, unchanged-vs-modified 25/27. The two misses sit just above the
+98% cutoff: one drops a fact ("typically up to 150 days"), one adds three list
+items. Do not tune the cutoff on this one pair; more labelled pairs are needed.
+
+**Verification (`verify.py`)** is what makes a claim count. A quote is verified
+only if the same words, in the same order and case, are found inside the risk
+it is attributed to. Whitespace, curly-versus-straight quotes and dash styles
+are ignored; case, ellipses and paraphrase are not. A verified quote comes with
+an exact character span into `full.txt`.
+
+**Analysis (`analyze.py`, `llm.py`)** sends only changed risks to a model, with
+the exact inserted and deleted passages found by code. Each finding records
+the model that produced it and is `verified` only if every quote verified;
+otherwise it is `partial`, `unverified` or `error`, and is kept but flagged.
+There is deliberately no mock model in the product. Tests script their own
+fakes, including ones that lie.
 
 ## Data layout
 
