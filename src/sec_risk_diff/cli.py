@@ -7,9 +7,24 @@ from pathlib import Path
 
 from sec_risk_diff import config
 from sec_risk_diff.align import MATCH_MIN, UNCHANGED, UNCHANGED_MIN_RATIO, align as align_risks, summarize
+from sec_risk_diff import backup as backups
+from sec_risk_diff import db as database
+from sec_risk_diff import load as loader
+from sec_risk_diff import ask as asking
+from sec_risk_diff import classify
+from sec_risk_diff import rag_eval, rag_index, retrieve
+from sec_risk_diff import report as reports
+from sec_risk_diff import results
 from sec_risk_diff.analyze import analyze
 from sec_risk_diff.evaluate import AnswerKeyError, evaluate
-from sec_risk_diff.llm import LLMError, OllamaLLM
+from sec_risk_diff.llm import GeminiLLM, LLMError, OllamaLLM
+
+
+def make_llm(args: argparse.Namespace):
+    """`--model gemini-...` uses the hosted Gemini API; anything else is a local Ollama model."""
+    if args.model.startswith("gemini"):
+        return GeminiLLM(args.model, config.gemini_api_key())
+    return OllamaLLM(args.model, config.ollama_base_url(), num_ctx=args.num_ctx)
 from sec_risk_diff.segment import Risk
 from sec_risk_diff.embed import EmbeddingError, HashingEmbedder, OllamaEmbedder
 from sec_risk_diff.index import VectorIndex
@@ -45,6 +60,10 @@ def _fetch(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
+        info = client.company_info(filings[0].cik)
+        company_file = config.RAW_DIR / info["cik"] / "company.json"
+        company_file.parent.mkdir(parents=True, exist_ok=True)
+        company_file.write_text(json.dumps(info, indent=2), encoding="utf-8")
         for filing in filings:
             raw_path = client.download(filing)
             manifest.record_filing(
@@ -125,25 +144,268 @@ def _analyze(args: argparse.Namespace) -> int:
     old_text = (old_dir / "full.txt").read_text(encoding="utf-8")
     new_text = (new_dir / "full.txt").read_text(encoding="utf-8")
     matches = align_risks(old, new)
-    llm = OllamaLLM(args.model)
+    llm = make_llm(args)
     todo = [m for m in matches if m.label != UNCHANGED]
     print(f"{len(todo)} changed risks to analyse with {llm.name}"
           + (f" (first {args.limit})" if args.limit else ""))
     started = time.monotonic()
+    out = Path(args.out) if args.out else config.DATA_DIR / "reports" / f"{args.new}_vs_{args.old}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    collected = []
+
+    def save(complete: bool) -> None:
+        out.write_text(json.dumps({"old": args.old, "new": args.new, "model": llm.name, "complete": complete,
+                                   "findings": [f.to_dict() for f in collected]}, indent=2), encoding="utf-8")
+
+    def progress(finding, done, total) -> None:
+        collected.append(finding)
+        save(False)  # after every risk: a stall or crash later never loses what is done
+        print(f"[{done}/{total}] {finding.label} {finding.status} ({time.monotonic() - started:.0f}s) {finding.heading[:70]}", flush=True)
+
     try:
-        findings = analyze(matches, old_filing_text=old_text, new_filing_text=new_text, llm=llm, limit=args.limit)
+        findings = analyze(matches, old_filing_text=old_text, new_filing_text=new_text, llm=llm,
+                           limit=args.limit, on_finding=progress)
     except LLMError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    out = Path(args.out) if args.out else config.DATA_DIR / "reports" / f"{args.new}_vs_{args.old}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"old": args.old, "new": args.new, "model": llm.name,
-                               "findings": [f.to_dict() for f in findings]}, indent=2), encoding="utf-8")
+    save(True)
     counts: dict[str, int] = {}
     for f in findings:
         counts[f.status] = counts.get(f.status, 0) + 1
     print(f"done in {time.monotonic() - started:.0f}s: " + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
     print(f"wrote {out}")
+    return 0
+
+
+def _db(args: argparse.Namespace) -> int:
+    if args.action in ("backup", "restore"):
+        try:
+            if args.action == "backup":
+                path = backups.backup(config.DATA_DIR / "backups")
+                print(f"wrote {path} ({path.stat().st_size:,} bytes)")
+            else:
+                if not args.file or not args.into:
+                    print("error: restore needs --file <dump> and --into <database name>", file=sys.stderr)
+                    return 2
+                backups.restore(Path(args.file), args.into, replace=args.replace)
+                print(f"restored {args.file} into database '{args.into}'")
+        except backups.BackupError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        return 0
+    try:
+        with database.connect() as conn:
+            if args.action == "migrate":
+                applied = database.migrate(conn)
+                print(f"applied migrations: {applied}" if applied else "schema is up to date")
+            if args.action == "load":
+                for res in loader.load_all(conn, config.PROCESSED_DIR, config.RAW_DIR):
+                    print(f"{res.accession}: {res.action} ({res.risks} risks)")
+            counts = database.table_counts(conn)
+    except database.DatabaseNotConfigured as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except (database.MigrationError, loader.LoadError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # connection refused, bad password, missing tables...
+        print(f"error: could not use the database ({exc.__class__.__name__}); is the container running and migrated?", file=sys.stderr)
+        return 2
+    print("rows: " + ", ".join(f"{t} {n}" for t, n in counts.items()))
+    return 0
+
+
+def _rag_index(args: argparse.Namespace) -> int:
+    try:
+        recipes = [rag_index.parse_recipe(spec) for spec in args.recipes]
+        with database.connect() as conn:
+            for acc, cik in conn.execute("SELECT accession, cik FROM filings WHERE item1a_status = 'found' ORDER BY accession").fetchall():
+                text = (config.PROCESSED_DIR / cik / acc / "full.txt").read_text(encoding="utf-8")
+                n = rag_index.build_chunks(conn, acc, text, max_chars=args.max_chars)
+                print(f"{acc}: {n} chunks")
+            conn.commit()
+            for spec, (embedder, header) in zip(args.recipes, recipes):
+                started = time.monotonic()
+                done = rag_index.embed_missing(conn, embedder, header=header)
+                print(f"recipe {spec}: embedded {done} new chunks in {time.monotonic() - started:.0f}s")
+            print("rows: " + ", ".join(f"{t} {n}" for t, n in database.table_counts(conn).items()))
+    except (ValueError, EmbeddingError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _rag_search(args: argparse.Namespace) -> int:
+    embedder, header = rag_index.parse_recipe(args.recipe)
+    recipe = rag_index.recipe_name(embedder, header)
+    try:
+        with database.connect() as conn:
+            ciks = None
+            if args.ticker:
+                rows = conn.execute("SELECT cik FROM companies WHERE upper(ticker) = upper(%s)", (args.ticker,)).fetchall()
+                if not rows:
+                    print(f"error: no company with ticker {args.ticker} in the database", file=sys.stderr)
+                    return 2
+                ciks = [r[0] for r in rows]
+            qv = embedder.embed_queries([args.query])[0]
+            if args.method == "vector":
+                hits = retrieve.vector_search(conn, qv, recipe, k=args.k, ciks=ciks)
+            elif args.method == "keyword":
+                hits = retrieve.keyword_search(conn, args.query, k=args.k, ciks=ciks)
+            else:
+                hits = retrieve.hybrid_search(conn, args.query, qv, recipe, k=args.k, ciks=ciks)
+    except EmbeddingError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    for h in hits:
+        print(f"{h.score:.3f}  {h.ticker or h.cik} {h.report_date}  risk {h.risk_idx + 1}  [{h.start}:{h.end}]")
+        print(f"       {h.heading[:150]}")
+    if not hits:
+        print("no matches")
+    return 0
+
+
+def _rag_eval(args: argparse.Namespace) -> int:
+    questions = json.loads(Path(args.questions).read_text(encoding="utf-8"))["questions"]
+    rows = []
+    try:
+        with database.connect() as conn:
+            def run(label, search):
+                m = rag_eval.evaluate_retrieval(questions, search)
+                rows.append((label, m))
+
+            run("keyword (no embeddings)", lambda q: retrieve.keyword_search(conn, q["question"], k=10, ciks=[q["cik"]]))
+            for spec in args.recipes:
+                embedder, header = rag_index.parse_recipe(spec)
+                recipe = rag_index.recipe_name(embedder, header)
+                vectors = dict(zip((q["id"] for q in questions), embedder.embed_queries([q["question"] for q in questions])))
+                run(f"{spec} / vector", lambda q: retrieve.vector_search(conn, vectors[q["id"]], recipe, k=10, ciks=[q["cik"]]))
+                run(f"{spec} / hybrid", lambda q: retrieve.hybrid_search(conn, q["question"], vectors[q["id"]], recipe, k=10, ciks=[q["cik"]]))
+    except (ValueError, EmbeddingError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"{len(questions)} questions\n")
+    print(f"{'setup':34} {'hit@1':>6} {'hit@3':>6} {'hit@5':>6} {'recall@5':>9} {'MRR':>6}  misses")
+    for label, m in rows:
+        print(f"{label:34} {m.hit[1]:6.2f} {m.hit[3]:6.2f} {m.hit[5]:6.2f} {m.recall_at_5:9.2f} {m.mrr:6.2f}  {len(m.misses)}")
+    if args.show_misses:
+        for label, m in rows:
+            print(f"misses [{label}]: {', '.join(m.misses) or 'none'}")
+    return 0
+
+
+def _import_report(args: argparse.Namespace) -> int:
+    report = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    try:
+        with database.connect() as conn:
+            run_id, created = results.save_report(conn, report)
+    except results.ReportImportError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"run {run_id}: " + ("imported" if created else "already imported, nothing changed"))
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    try:
+        with database.connect() as conn:
+            run_id = args.run
+            if run_id is None:
+                row = conn.execute("SELECT max(id) FROM analysis_runs").fetchone()
+                if row[0] is None:
+                    print("error: no analysis runs in the database; run `analyze` then `import-report`", file=sys.stderr)
+                    return 2
+                run_id = row[0]
+            data = reports.load_report(conn, run_id)
+    except LookupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    out_dir = Path(args.out) if args.out else config.DATA_DIR / "reports"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if args.format in ("md", "both"):
+        path = out_dir / f"report-{run_id}.md"
+        path.write_text(reports.render_markdown(data), encoding="utf-8")
+        print(f"wrote {path}")
+    if args.format in ("html", "both"):
+        path = out_dir / f"report-{run_id}.html"
+        path.write_text(reports.render_html(data), encoding="utf-8")
+        print(f"wrote {path}")
+    return 0
+
+
+def _ask(args: argparse.Namespace) -> int:
+    embedder, header = rag_index.parse_recipe(args.recipe)
+    recipe = rag_index.recipe_name(embedder, header)
+    llm = make_llm(args)
+    try:
+        with database.connect() as conn:
+            ciks = None
+            if args.ticker:
+                ciks = [r[0] for r in conn.execute("SELECT cik FROM companies WHERE upper(ticker) = upper(%s)", (args.ticker,))]
+                if not ciks:
+                    print(f"error: no company with ticker {args.ticker} in the database", file=sys.stderr)
+                    return 2
+            qv = embedder.embed_queries([args.question])[0]
+            hits = retrieve.vector_search(conn, qv, recipe, k=args.k, ciks=ciks)
+        result = asking.answer_question(args.question, hits, llm)
+    except EmbeddingError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"[{result.status}] {result.answer}")
+    if result.error:
+        print(f"error: {result.error}")
+    for c in result.claims:
+        mark = f"verified, {c.accession} characters {c.start}-{c.end}" if c.verified else f"NOT VERIFIED ({c.reason})"
+        print(f"  - {c.text}\n    [{c.passage}] \"{c.quote[:160]}\" ({mark})")
+    print("sources:")
+    for i, h in enumerate(result.sources, start=1):
+        print(f"  [{i}] {h.ticker or h.cik} {h.report_date}  {h.heading[:110]}")
+    return 0 if result.status in (asking.ANSWERED, asking.REFUSED) else 1
+
+
+def _classify_eval(args: argparse.Namespace) -> int:
+    import numpy as np
+
+    rows = []
+    for path in sorted(Path(args.keys).glob("*.json")):
+        if path.name == "rag_questions.json":
+            continue
+        rows += classify.load_labelled(path, config.PROCESSED_DIR, path.stem.split("_")[0])
+    if args.high_only:
+        rows = [r for r in rows if r["confidence"] == "high"]
+    X = np.array([r["features"] for r in rows])
+    y = [r["label"] for r in rows]
+    groups = [r["group"] for r in rows]
+    names = [r["name"] for r in rows]
+    ratio = [r["char_ratio"] for r in rows]
+    print(f"{len(rows)} labelled pairs ({y.count('unchanged')} unchanged, {y.count('modified')} modified) "
+          f"from {len(set(groups))} companies" + (" (high-confidence only)" if args.high_only else ""))
+    results = {
+        "fixed rule, 98% identical": classify.fixed_rule(ratio, y, groups, names, 0.98),
+        "one cutoff, re-tuned per fold": classify.evaluate_threshold_loco(ratio, y, groups, names),
+        "own model (12 features)": classify.evaluate_loco(X, y, groups, names),
+    }
+    print("\nTested on a company the method never saw (leave-one-company-out):\n")
+    print(f"{'method':32} {'held out':10} {'n':>3} {'acc':>5} {'bal.acc':>8} {'unch.prec':>10} {'unch.recall':>12}")
+    fmt = lambda v: "  n/a" if v is None else f"{v:5.2f}"  # noqa: E731
+    for method, per_group in results.items():
+        for g, s in per_group.items():
+            print(f"{method:32} {g:10} {s.n:3d} {s.accuracy:5.2f} {s.balanced_accuracy:8.2f} {fmt(s.unchanged_precision):>10} {fmt(s.unchanged_recall):>12}")
+        print()
+    if args.errors:
+        for method, per_group in results.items():
+            print(f"errors, {method}:")
+            for e in per_group["all"].errors:
+                print(f"  {e}")
+    final = classify.train(X, y)
+    print("what the model looks at (standardised weights toward 'unchanged'):")
+    for name, w in final.explain()[:6]:
+        print(f"  {w:+.2f}  {name}")
+    if args.save:
+        out = Path(args.save)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        final.save(out)
+        print(f"saved {out}")
     return 0
 
 
@@ -290,10 +552,64 @@ def main(argv: list[str] | None = None) -> int:
     align_cmd.add_argument("--all", action="store_true", help="also list unchanged risks")
     align_cmd.set_defaults(func=_align)
 
+    db_cmd = sub.add_parser("db", help="Postgres: migrate, load, status, backup, restore")
+    db_cmd.add_argument("action", choices=["migrate", "load", "status", "backup", "restore"])
+    db_cmd.add_argument("--file", help="restore: the dump file to read")
+    db_cmd.add_argument("--into", help="restore: database to restore into (created if missing)")
+    db_cmd.add_argument("--replace", action="store_true", help="restore: allow overwriting the live database")
+    db_cmd.set_defaults(func=_db)
+
+    ragi = sub.add_parser("rag-index", help="chunk loaded filings and embed the chunks into Postgres")
+    ragi.add_argument("--recipes", nargs="+", default=["nomic+prefix+header"],
+                      help="embedding recipes, e.g. nomic nomic+prefix+header hash (see rag_index.parse_recipe)")
+    ragi.add_argument("--max-chars", type=int, default=2400)
+    ragi.set_defaults(func=_rag_index)
+
+    rags = sub.add_parser("rag-search", help="search the chunks (vector, keyword or hybrid)")
+    rags.add_argument("query")
+    rags.add_argument("-k", type=int, default=5)
+    rags.add_argument("--ticker", help="limit to one company")
+    rags.add_argument("--method", choices=["vector", "keyword", "hybrid"], default="hybrid")
+    rags.add_argument("--recipe", default="nomic+prefix+header")
+    rags.set_defaults(func=_rag_search)
+
+    rage = sub.add_parser("rag-eval", help="score retrieval on the labelled questions, across embedding recipes")
+    rage.add_argument("--questions", default="eval/rag_questions.json")
+    rage.add_argument("--recipes", nargs="+", default=["hash", "hash+header", "nomic", "nomic+header", "nomic+prefix", "nomic+prefix+header"])
+    rage.add_argument("--show-misses", action="store_true")
+    rage.set_defaults(func=_rag_eval)
+
+    imp = sub.add_parser("import-report", help="store an analyze report (JSON) in Postgres")
+    imp.add_argument("file")
+    imp.set_defaults(func=_import_report)
+
+    rep = sub.add_parser("report", help="write a readable report for an analysis run (default: the latest)")
+    rep.add_argument("run", nargs="?", type=int)
+    rep.add_argument("--format", choices=["md", "html", "both"], default="both")
+    rep.add_argument("--out", help="directory for the report files")
+    rep.set_defaults(func=_report)
+
+    askp = sub.add_parser("ask", help="answer a question from the filings, with verified quotes (RAG)")
+    askp.add_argument("question")
+    askp.add_argument("--ticker", help="limit to one company")
+    askp.add_argument("-k", type=int, default=4, help="passages to give the model")
+    askp.add_argument("--model", default="qwen3:8b")
+    askp.add_argument("--num-ctx", type=int, default=16384, help="model context window; smaller is faster")
+    askp.add_argument("--recipe", default="nomic+prefix+header")
+    askp.set_defaults(func=_ask)
+
+    ce = sub.add_parser("classify-eval", help="compare the fixed 98% rule with our own model, leave-one-company-out")
+    ce.add_argument("--keys", default="eval", help="folder of answer keys")
+    ce.add_argument("--high-only", action="store_true", help="use only high-confidence key entries")
+    ce.add_argument("--errors", action="store_true", help="list every mistake")
+    ce.add_argument("--save", help="save a model trained on all pairs to this path")
+    ce.set_defaults(func=_classify_eval)
+
     analyze_cmd = sub.add_parser("analyze", help="explain each changed risk with a local LLM; every quote is verified against the filing")
     analyze_cmd.add_argument("old", help="accession of the earlier filing")
     analyze_cmd.add_argument("new", help="accession of the later filing")
     analyze_cmd.add_argument("--model", default="qwen3:8b", help="Ollama chat model")
+    analyze_cmd.add_argument("--num-ctx", type=int, default=16384, help="model context window; smaller is faster")
     analyze_cmd.add_argument("--limit", type=int, help="only analyse the first N changed risks")
     analyze_cmd.add_argument("--out", help="where to write the findings JSON")
     analyze_cmd.set_defaults(func=_analyze)

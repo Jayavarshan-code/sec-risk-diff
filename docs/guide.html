@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sec-risk-diff: Step-by-Step Guide</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  :root { --ink:#1c2430; --mute:#5b6675; --rule:#d5dbe3; --accent:#0b5c7a; --soft:#eef3f7; --warn:#8a4b08; --warnbg:#fdf3e4; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.5 "Segoe UI", Calibri, Arial, sans-serif; color: var(--ink); margin: 0; }
+  h1 { font-size: 24pt; margin: 0 0 4pt; letter-spacing: -0.3pt; }
+  h2 { font-size: 15pt; margin: 22pt 0 6pt; color: var(--accent); border-bottom: 1.5px solid var(--accent); padding-bottom: 3pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14pt 0 3pt; break-after: avoid; }
+  p { margin: 4pt 0 6pt; }
+  .sub { color: var(--mute); font-size: 11pt; margin-bottom: 10pt; }
+  code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 9pt; }
+  pre { background: var(--soft); border: 1px solid var(--rule); border-radius: 4px; padding: 7pt 9pt; white-space: pre-wrap; word-break: break-word; margin: 5pt 0 8pt; break-inside: avoid; }
+  code { background: var(--soft); padding: 0 3px; border-radius: 3px; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 9.5pt; break-inside: avoid; }
+  th, td { border: 1px solid var(--rule); padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: var(--soft); }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .note { background: var(--warnbg); border-left: 3px solid var(--warn); padding: 6pt 9pt; margin: 8pt 0; break-inside: avoid; }
+  .rule { background: var(--soft); border-left: 3px solid var(--accent); padding: 6pt 9pt; margin: 8pt 0; break-inside: avoid; }
+  ul, ol { margin: 3pt 0 8pt; padding-left: 18pt; }
+  li { margin: 2pt 0; }
+  .toc li { margin: 1pt 0; }
+</style>
+</head>
+<body>
+
+<h1>sec-risk-diff</h1>
+<div class="sub">Step-by-step guide to what we built, how to run it yourself, and what the results mean.</div>
+
+<div class="rule"><b>What it does.</b> It compares a company's SEC 10-K risk factors (Item 1A) between two years and explains what changed. Every claim carries a quote, and code checks that the quote exists word for word in the filing at an exact position.<br>
+<b>Design rule.</b> Code does everything it can do exactly. The language model only judges <i>why a change matters</i>, and only on risks that changed. Code then verifies the model's evidence, so the model cannot invent a quote.</div>
+
+<h2>Contents</h2>
+<ol class="toc">
+  <li>The pipeline at a glance</li>
+  <li>Setup: what must be running</li>
+  <li>Part A: get data and prepare it (steps 1 to 6)</li>
+  <li>Part B: search, compare and explain (steps 7 to 12)</li>
+  <li>Run the language model yourself and ask questions</li>
+  <li>Faster models: local 4B, Colab, Gemini</li>
+  <li>Measured results and what they mean</li>
+  <li>Known problems</li>
+  <li>Next: the LangChain / LangGraph agent</li>
+</ol>
+
+<h2>1. The pipeline at a glance</h2>
+<table>
+<tr><th>#</th><th>Stage</th><th>What happens</th><th>Why</th></tr>
+<tr><td>1</td><td>Acquire</td><td>Download the 10-K from EDGAR.</td><td>Start from the real filing.</td></tr>
+<tr><td>2</td><td>Store raw</td><td>Keep the HTML with a SHA-256 hash.</td><td>Every result traces to exact bytes.</td></tr>
+<tr><td>3</td><td>Parse</td><td>HTML to clean text <code>full.txt</code>.</td><td>All offsets refer to this text.</td></tr>
+<tr><td>4</td><td>Quality gate</td><td>Flag filings that parsed badly.</td><td>Do not trust bad input silently.</td></tr>
+<tr><td>5</td><td>Segment</td><td>Split Item 1A into individual risks.</td><td>A risk is the unit we compare.</td></tr>
+<tr><td>6</td><td>Load</td><td>Put filings and risks in Postgres.</td><td>Queryable, joinable storage.</td></tr>
+<tr><td>7</td><td>Chunk</td><td>Cut long risks into overlapping pieces.</td><td>Embeddings stay focused.</td></tr>
+<tr><td>8</td><td>Embed</td><td>Turn chunks into 768-number vectors.</td><td>Search by meaning.</td></tr>
+<tr><td>9</td><td>Retrieve</td><td>Vector, keyword or hybrid search.</td><td>Find the right passages.</td></tr>
+<tr><td>10</td><td>Align</td><td>Pair each old risk with its new version.</td><td>Know what is new, removed, changed.</td></tr>
+<tr><td>11</td><td>Analyse</td><td>The LLM explains each changed risk.</td><td>Judgement, the one thing code can't do.</td></tr>
+<tr><td>12</td><td>Verify</td><td>Check every quote against the filing.</td><td>Stop invented evidence.</td></tr>
+<tr><td>13</td><td>Report / Ask</td><td>Readable reports and question answering.</td><td>The output people use.</td></tr>
+</table>
+
+<h2>2. Setup: what must be running</h2>
+<ul>
+  <li><b>Python 3.12 virtual environment</b> in <code>sec-risk-diff/.venv</code>. Run commands from the <code>sec-risk-diff</code> folder.</li>
+  <li><b>Docker Desktop</b> with the Postgres container <code>sec-risk-diff-pg</code> (image <code>pgvector/pgvector:pg16</code>, port 5443). It restarts automatically once Docker is up.</li>
+  <li><b>Ollama</b> with the models <code>nomic-embed-text</code> (embeddings) and <code>qwen3:4b</code> or <code>qwen3:8b</code> (answers).</li>
+  <li><b><code>.env</code></b> (never committed) holds <code>SEC_USER_AGENT</code> (your name and contact, required by the SEC), <code>DATABASE_URL</code>, and optionally <code>GEMINI_API_KEY</code> and <code>OLLAMA_BASE_URL</code>.</li>
+</ul>
+<p>Use this prefix for every command (it avoids Windows encoding problems):</p>
+<pre>cd C:\Users\varshan\sec-risk-diff
+set PYTHONIOENCODING=utf-8
+.venv\Scripts\python -m sec_risk_diff &lt;command&gt;</pre>
+<p>Check the database is alive: <code>db status</code> prints table row counts.</p>
+
+<h2>3. Part A: get data and prepare it</h2>
+<h3>Step 1. Fetch filings</h3>
+<pre>fetch AAPL -n 2          # the 2 most recent 10-Ks
+fetch --cik 0000034088   # a predecessor company a ticker no longer reaches</pre>
+<p>Downloads from EDGAR at the SEC's rate limit (about 5 requests per second), saves the raw HTML under <code>data/raw/&lt;cik&gt;/&lt;accession&gt;/</code>, and writes <code>company.json</code> (name, tickers). The User-Agent comes only from <code>.env</code>.</p>
+<div class="note"><b>Lesson from JPMorgan.</b> The SEC's "recent filings" block covers only about a year for heavy filers, so only one 10-K appeared. The fetcher now walks older submission pages until it has enough filings.</div>
+
+<h3>Steps 2 to 5. Extract, check quality, segment</h3>
+<pre>extract data/raw/0000320193/0000320193-25-000079
+risks 0000320193-25-000079</pre>
+<p><code>extract</code> parses HTML to <code>full.txt</code>, locates Item 1A, and runs the quality gate. <code>risks</code> lists the segmented risks. Quality flags such as <code>RISKS_FEW</code> or <code>RISK_VERY_LARGE</code> warn you when a filing parsed badly. Every company so far broke at least one assumption; Exxon is still segmented wrongly and flagged.</p>
+
+<h3>Step 6. Load into Postgres</h3>
+<pre>db migrate     # create the tables (safe to repeat)
+db load        # load every processed filing</pre>
+<p>Loading is <b>idempotent</b>: running it twice changes nothing. It refuses to reload a filing if saved analysis already points at its old risks. Tables: companies, filings, risks, chunks, embeddings, analysis runs, alignments, findings, evidence. Database constraints enforce the rules, for example that verified evidence must have offsets and unverified evidence must have none.</p>
+
+<h2>4. Part B: search, compare and explain</h2>
+<h3>Steps 7 and 8. Chunk and embed</h3>
+<pre>rag-index --recipes nomic+prefix+header</pre>
+<p>A <i>recipe</i> names how text becomes vectors: <code>nomic</code> is the model (<code>nomic-embed-text</code>, 768 dimensions); <code>+prefix</code> adds the task prefixes the model was trained with; <code>+header</code> puts company, period and heading into the embedding input only (stored text stays verbatim). <code>hash</code> is an offline word-overlap baseline used for comparison.</p>
+
+<h3>Step 9. Search</h3>
+<pre>rag-search "tariffs and supply chain" --ticker AAPL -k 5
+rag-search "tariffs" --ticker AAPL --method hybrid</pre>
+<p>Three methods: <b>vector</b> (meaning), <b>keyword</b> (Postgres full-text), <b>hybrid</b> (both, merged by reciprocal rank fusion).</p>
+
+<h3>Step 10. Align two years</h3>
+<pre>align 0000320193-25-000079 0000320193-26-000026</pre>
+<p>Pure code, no LLM. TF-IDF similarity pairs each old risk with its best new match (minimum 0.35). A pair is <code>unchanged</code> when its text is at least 98% identical, otherwise <code>modified</code>. Unpaired new risks are <code>new</code>; unpaired old risks are <code>removed</code>.</p>
+
+<h3>Steps 11 and 12. Analyse and verify</h3>
+<pre>analyze 0000320193-25-000079 0000320193-26-000026 --model qwen3:4b --num-ctx 8192
+import-report data\reports\0000320193-26-000026_vs_0000320193-25-000079.json
+report 2 --format both</pre>
+<p>The model sees only the changed risks, plus a list of the exact edits found by code. It answers JSON: a summary, a significance (low, medium, high) and quotes. Code then checks each quote:</p>
+<ul>
+  <li>Must appear <b>verbatim</b> in the risk it cites (whitespace, curly vs straight quotes and dash variants are forgiven; case, ellipses and paraphrase are not).</li>
+  <li>Must be at least 25 characters.</li>
+  <li>Each finding is <code>verified</code>, <code>partial</code>, <code>unverified</code> or <code>error</code>.</li>
+</ul>
+<p><code>analyze</code> prints progress per risk and saves partial results after every risk, so a crash never loses finished work. <code>import-report</code> refuses incomplete reports. <code>report</code> shows "needs review" findings first.</p>
+
+<h2>5. Run the language model yourself and ask questions</h2>
+<h3>Ask a question about the filings</h3>
+<pre>ask "How could tariffs affect the company?" --ticker AAPL --model qwen3:4b --num-ctx 8192
+ask "What cybersecurity risks does Microsoft describe?" --ticker MSFT --model qwen3:4b --num-ctx 8192
+ask "Did JPMorgan add anything about interest rates?" --ticker JPM -k 6 --model qwen3:4b --num-ctx 8192</pre>
+<p>How it works: it retrieves the top passages (<code>-k</code>), the model answers, and code verifies each claim's quote inside its cited passage. The status is one of <code>answered</code>, <code>partial</code>, <code>unverified</code>, <code>refused</code> or <code>error</code>. If nothing is retrieved it refuses without calling the model.</p>
+<p><b>Example from this project (Apple):</b> status <code>answered</code>; two claims, both quotes verified at exact character positions in the 2026 and 2025 filings.</p>
+
+<h3>Compare any two years yourself</h3>
+<pre>align &lt;old-accession&gt; &lt;new-accession&gt; --all
+analyze &lt;old&gt; &lt;new&gt; --limit 3 --model qwen3:4b --num-ctx 8192
+report &lt;run-number&gt;</pre>
+<p>Use <code>--limit 3</code> first to try three risks quickly. Find accession numbers with <code>status</code> or <code>db status</code>.</p>
+
+<h3>Chat with the model directly</h3>
+<pre>ollama run qwen3:4b</pre>
+<p>This is a plain chat with no filings and no verification. Use <code>ask</code> when you want answers grounded in the filings.</p>
+
+<h3>Useful options</h3>
+<table>
+<tr><th>Option</th><th>Meaning</th></tr>
+<tr><td><code>--model</code></td><td>Which model. A name starting with <code>gemini</code> uses the Google API; anything else uses Ollama.</td></tr>
+<tr><td><code>--num-ctx</code></td><td>Context window. Smaller is faster, but must fit the prompt. Real prompts reach about 5,000 tokens, so use 8192. A too-small window silently drops the start of the prompt, including the instructions.</td></tr>
+<tr><td><code>--ticker</code></td><td>Limit retrieval to one company.</td></tr>
+<tr><td><code>-k</code></td><td>How many passages to give the model.</td></tr>
+</table>
+
+<h2>6. Faster models</h2>
+<p>Your machine has a GTX 1650 with 4 GB of VRAM and 7.4 GB of RAM. These were measured:</p>
+<table>
+<tr><th>Setup</th><th class="n">Speed</th><th>Notes</th></tr>
+<tr><td><code>qwen3:8b</code>, 8192 context</td><td class="n">3.7 tokens/s</td><td>60% on the CPU; does not fit in 4 GB.</td></tr>
+<tr><td><code>qwen3:4b</code>, 8192 context</td><td class="n">9.2 tokens/s</td><td>Mostly on the GPU. Whole Apple analysis took 14 minutes.</td></tr>
+<tr><td><code>qwen3:4b</code>, 4096 context</td><td class="n">16 tokens/s</td><td>Too small for the longest prompts. Not used.</td></tr>
+</table>
+<h3>Colab (free cloud GPU)</h3>
+<ol>
+  <li>Open colab.research.google.com, upload <code>colab/ollama_server.ipynb</code>, set Runtime to <b>T4 GPU</b>.</li>
+  <li>Run the cells in order (about 5 minutes). The last setup cell prints <code>OLLAMA_BASE_URL=https://....trycloudflare.com</code>.</li>
+  <li>Paste that line into your local <code>.env</code>.</li>
+  <li>Run <code>analyze ... --model qwen3:8b</code> as usual. It now uses the cloud GPU; Postgres and data stay on your PC.</li>
+  <li>Keep the Colab tab open while it runs. When the session ends, rerun the cells and update the URL.</li>
+</ol>
+<div class="note"><b>Security.</b> The tunnel URL is public and has no password. Do not share it. Send only public filing text. Never put <code>.env</code> contents in the notebook.</div>
+<h3>Gemini API (optional)</h3>
+<p>Set <code>GEMINI_API_KEY</code> in <code>.env</code> and use <code>--model gemini-3.5-flash</code>. The free tier allows about 20 requests per day per model, which is not enough for a full analysis (21 risks); 19 of 21 calls hit the quota in our test. A Gemini app subscription does not raise the API limit. Quotes from any model are verified the same way.</p>
+
+<h2>7. Measured results and what they mean</h2>
+<h3>Alignment against hand-labelled answer keys</h3>
+<p>I labelled the correct pairings and labels by hand, then scored the code against them. One labeller, not independently reviewed.</p>
+<table>
+<tr><th>Company</th><th class="n">Pairing</th><th class="n">Label</th><th class="n">High-confidence label</th></tr>
+<tr><td>Apple</td><td class="n">28/28</td><td class="n">25/27</td><td class="n">23/24</td></tr>
+<tr><td>Microsoft</td><td class="n">24/26</td><td class="n">19/22</td><td class="n">14/15</td></tr>
+<tr><td>JPMorgan</td><td class="n">44/44</td><td class="n">39/41</td><td class="n">28/28</td></tr>
+</table>
+<p>Pairing is nearly perfect. The label step has two failure patterns: the 98% rule <b>misses short factual additions</b> ("Ukraine" became "Ukraine and the Middle East"; "up to 150 days" dropped), and it <b>over-flags cosmetic rewording</b> ("may" to "could"). Both Microsoft pairing misses are one old risk split into two new ones, which one-to-one pairing cannot represent.</p>
+
+<h3>Retrieval (30 questions, filtered by company)</h3>
+<table>
+<tr><th>Setup</th><th class="n">hit@1</th><th class="n">hit@5</th><th class="n">MRR</th></tr>
+<tr><td>Keyword search</td><td class="n">0.80</td><td class="n">0.87</td><td class="n">0.83</td></tr>
+<tr><td>Hashing embedder, vector</td><td class="n">0.60</td><td class="n">0.80</td><td class="n">0.68</td></tr>
+<tr><td><code>nomic</code>, vector</td><td class="n">0.97</td><td class="n">1.00</td><td class="n">0.97</td></tr>
+<tr><td><code>nomic+prefix+header</code>, vector (default)</td><td class="n">0.97</td><td class="n">1.00</td><td class="n">0.98</td></tr>
+</table>
+<p>hit@k means the right risk is in the top k results. Real embeddings clearly beat word overlap. Differences among the nomic variants are one or two questions out of 30, which is noise. The question set is easy (heading-level answers, company-filtered), so this is an upper bound.</p>
+
+<h3>Your own model versus a simple rule</h3>
+<p>A logistic regression in plain NumPy on 12 explainable features, tested leave-one-company-out on 91 pairs (14 unchanged, 77 modified):</p>
+<table>
+<tr><th>Method</th><th class="n">Accuracy</th><th class="n">Balanced accuracy</th></tr>
+<tr><td>Fixed 98% rule (never tuned)</td><td class="n">0.92</td><td class="n">0.90</td></tr>
+<tr><td>Own 12-feature model</td><td class="n">0.85</td><td class="n">0.85</td></tr>
+<tr><td>Cutoff re-tuned per fold</td><td class="n">0.73</td><td class="n">0.78</td></tr>
+</table>
+<p>The learned model did <b>not</b> beat the simple rule. With only 14 unchanged examples there is too little data. The way forward is more labelled pairs, not more tuning.</p>
+
+<h3>Real model analysis of Apple (2025 vs 2026)</h3>
+<table>
+<tr><th>Measure</th><th class="n">Result</th></tr>
+<tr><td>Changed risks analysed</td><td class="n">21 of 21</td></tr>
+<tr><td>Fully verified / partial</td><td class="n">19 / 2</td></tr>
+<tr><td>Quotes verified in code</td><td class="n">59 of 61</td></tr>
+<tr><td>Significance: high / medium / low</td><td class="n">6 / 9 / 6</td></tr>
+<tr><td>Time with <code>qwen3:4b</code></td><td class="n">14 minutes</td></tr>
+</table>
+<p>The two failed quotes were reported as unverified, not shown as facts. The summaries name specific changes (for example AI agents added to a privacy risk). I read 7 of 21; "specific" does not prove "correct", and summary quality is not formally measured.</p>
+
+<h2>8. Known problems</h2>
+<ul>
+  <li><b>Microsoft page footers</b> ("22 Item 1A") leak into risk text, causing small false differences.</li>
+  <li><b>Exxon</b> is segmented wrongly (flagged by the quality gate).</li>
+  <li><b>The 98% rule</b> misses short factual additions.</li>
+  <li><b>The retrieval test is easy;</b> a harder set is needed.</li>
+  <li><b>The classifier is not wired in</b> to <code>align</code> because it does not beat the rule.</li>
+  <li><b>Segmentation accuracy</b> is only measured on three company pairs.</li>
+</ul>
+<h3>Mistakes found and fixed along the way</h3>
+<ul>
+  <li><b>Database writes that never saved.</b> With psycopg, a read opens a transaction, so a later "transaction" becomes a savepoint and nothing commits. Fixed with an explicit commit after reads (5 places). Tests now check visibility from a second connection.</li>
+  <li><b>Analysis that took hours.</b> Unbounded generation plus CPU contention. Fixed with an output cap (900 tokens), a 300 s timeout, per-risk progress and partial saves.</li>
+  <li><b>An overclaiming report.</b> It said unchanged risks have "no meaningful change". Reworded after the evaluation showed the rule can miss a short deletion.</li>
+  <li><b>Weak tests.</b> Mutation testing (break a rule on purpose, confirm a test fails) exposed several survivors; each got a new test.</li>
+</ul>
+<p>The suite has 315 passing tests.</p>
+
+<h2>9. Next: the LangChain / LangGraph agent</h2>
+<p>Goal: an agent that answers questions like "What new risks did Apple add this year, and how did the tariff language change?" by choosing tools.</p>
+<div class="note"><b>Honest starting point.</b> The system is plain Python functions, so wrapping them as tools is thin and low-risk. The value of LangGraph is the control flow (routing, retry when verification fails, state), not the wrapping.</div>
+<table>
+<tr><th>Tool</th><th>Wraps</th></tr>
+<tr><td><code>search_filings(query, ticker, year, k)</code></td><td>hybrid / vector search</td></tr>
+<tr><td><code>get_risk(accession, index)</code></td><td>risk text and offsets from Postgres</td></tr>
+<tr><td><code>compare_years(ticker, old, new)</code></td><td>alignment and stored findings</td></tr>
+<tr><td><code>verify_quote(quote, accession, index)</code></td><td>the quote verifier</td></tr>
+</table>
+<p><b>Graph:</b> route, retrieve, compare or answer, verify, respond, with a loop from verify back to answer (at most 2 retries) when any quote fails. A claim that never verifies is dropped or flagged, never presented as fact.</p>
+<p><b>Rules the agent must keep:</b> the verifier is the gate; refuse when retrieval is empty; evaluate the agent on a fixed question set before trusting it.</p>
+<p><b>Suggested order:</b> (1) judge the Apple analysis; (2) build a harder retrieval question set; (3) tools and a single-step graph; (4) add the verify and retry loop; (5) compare agent answers with the existing <code>ask</code> baseline.</p>
+
+</body>
+</html>

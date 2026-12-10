@@ -211,5 +211,8 @@ a filing that has no `risks.json`.
   risk reworded between years. Use a real embedder for alignment.
 - The vector index is brute-force cosine in memory: right for thousands of
   vectors, wrong for millions.
-- Chunking/embedding/indexing has only been exercised on synthetic filings,
-  not yet on the real ones.
+- Chunking/embedding/indexing now runs on real filings (see PROJECT_SUMMARY).
+
+## Database, RAG, report, ask
+
+See [docs/PROJECT_SUMMARY.md](docs/PROJECT_SUMMARY.md) for the full pipeline, commands (`db`, `rag-index`, `rag-search`, `rag-eval`, `import-report`, `report`, `ask`, `classify-eval`), measured results, known problems and the LangGraph agent plan. Requires Postgres with pgvector (`DATABASE_URL` in `.env`).
