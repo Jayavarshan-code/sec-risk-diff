@@ -208,3 +208,37 @@ def test_a_real_sentence_from_a_different_risk_is_not_evidence():
         llm=Scripted(good(evidence=[{"side": "new", "quote": other}])),
     )
     assert other in new_filing and f.status == UNVERIFIED
+
+
+def test_progress_callback_fires_after_every_risk_with_running_totals():
+    seen = []
+    findings = analyze([MOD, MOD, MOD], old_filing_text=OLD_FILING, new_filing_text=NEW_FILING, llm=Scripted(good()),
+                       on_finding=lambda f, done, total: seen.append((f.status, done, total)))
+    assert seen == [(VERIFIED, 1, 3), (VERIFIED, 2, 3), (VERIFIED, 3, 3)] and len(findings) == 3
+
+
+def test_a_failure_part_way_does_not_lose_earlier_findings_in_the_callback():
+    class Flaky(Scripted):
+        def complete(self, system, user):
+            self.calls.append(1)
+            if len(self.calls) == 2:
+                raise LLMError("stalled")
+            return json.dumps(good())
+
+    kept = []
+    analyze([MOD, MOD, MOD], old_filing_text=OLD_FILING, new_filing_text=NEW_FILING, llm=Flaky(None),
+            on_finding=lambda f, d, t: kept.append(f.status))
+    assert kept == [VERIFIED, ERROR, VERIFIED]  # the error is one finding, not the end of the run
+
+
+def test_ollama_caps_how_much_the_model_may_generate():
+    seen = {}
+
+    def handler(request):
+        seen["options"] = json.loads(request.content)["options"]
+        return httpx.Response(200, json={"message": {"content": "{}"}})
+
+    _ollama(handler).complete("s", "u")
+    assert seen["options"]["num_predict"] == 900
+    OllamaLLM("m", max_output_tokens=123, transport=httpx.MockTransport(handler)).complete("s", "u")
+    assert seen["options"]["num_predict"] == 123

@@ -18,7 +18,7 @@ import difflib
 import json
 import re
 from dataclasses import asdict, dataclass, field
-from typing import Sequence
+from typing import Callable, Sequence
 
 from .align import MODIFIED, NEW, REMOVED, Match
 from .llm import LLM, LLMError
@@ -197,12 +197,21 @@ def analyze(
     new_filing_text: str,
     llm: LLM,
     limit: int | None = None,
+    on_finding: Callable[[Finding, int, int], None] | None = None,
 ) -> list[Finding]:
-    """Analyse every changed match, in order; unchanged ones are skipped."""
+    """Analyse every changed match, in order; unchanged ones are skipped.
+
+    ``on_finding(finding, done, total)`` is called after each risk, so a caller
+    can show progress and save partial results: one slow or failed model call
+    must never cost the work already done.
+    """
     changed = [m for m in matches if m.label in (MODIFIED, NEW, REMOVED)]
     if limit is not None:
         changed = changed[:limit]
-    return [
-        analyze_match(m, old_filing_text=old_filing_text, new_filing_text=new_filing_text, llm=llm)
-        for m in changed
-    ]
+    findings: list[Finding] = []
+    for m in changed:
+        finding = analyze_match(m, old_filing_text=old_filing_text, new_filing_text=new_filing_text, llm=llm)
+        findings.append(finding)
+        if on_finding:
+            on_finding(finding, len(findings), len(changed))
+    return findings
