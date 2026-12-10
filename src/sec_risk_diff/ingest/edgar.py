@@ -1,0 +1,157 @@
+"""Stage 1: find a company's 10-Ks on EDGAR and store the raw documents.
+
+Endpoints used (all public, no key; verify against the SEC's current
+developer docs if one stops working):
+  - https://www.sec.gov/files/company_tickers.json   ticker -> CIK
+  - https://data.sec.gov/submissions/CIK##########.json   filing list
+  - https://www.sec.gov/Archives/edgar/data/<cik>/<accession>/<document>
+
+Raw documents are stored untouched, with a sidecar recording where they
+came from and their SHA-256, so every later stage is reproducible and every
+citation can be traced back to bytes that never changed.
+"""
+
+import hashlib
+import json
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+
+TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
+SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
+ARCHIVE_URL = "https://www.sec.gov/Archives/edgar/data/{cik_int}/{accession_nodash}/{document}"
+
+
+class UnknownTickerError(LookupError):
+    pass
+
+
+@dataclass(frozen=True)
+class Filing:
+    cik: str  # 10 digits, zero-padded
+    accession: str  # with dashes, e.g. 0000320193-23-000106
+    form: str
+    filing_date: str  # YYYY-MM-DD
+    report_date: str  # period end, YYYY-MM-DD
+    primary_document: str
+
+    @property
+    def url(self) -> str:
+        return ARCHIVE_URL.format(
+            cik_int=int(self.cik),
+            accession_nodash=self.accession.replace("-", ""),
+            document=self.primary_document,
+        )
+
+
+def resolve_cik(tickers_json: dict, ticker: str) -> str:
+    """Ticker -> 10-digit CIK. Pure function so it can be tested offline."""
+    wanted = ticker.strip().upper()
+    for entry in tickers_json.values():
+        if str(entry.get("ticker", "")).upper() == wanted:
+            return str(entry["cik_str"]).zfill(10)
+    raise UnknownTickerError(f"No company with ticker '{ticker}' in EDGAR's ticker list")
+
+
+def select_filings(submissions: dict, *, form: str = "10-K", limit: int = 2) -> list[Filing]:
+    """Newest `limit` filings of exactly `form` from a submissions payload.
+
+    Exact match on purpose: "10-K/A" (an amendment, often partial) and
+    "10-K405"/"10-KT" are different documents and are not silently mixed in.
+    The `recent` block holds the most recent filings, which is always enough
+    for "the last two annual reports".
+    """
+    recent = submissions["filings"]["recent"]
+    cik = str(submissions["cik"]).zfill(10)
+    rows = zip(
+        recent["accessionNumber"],
+        recent["form"],
+        recent["filingDate"],
+        recent["reportDate"],
+        recent["primaryDocument"],
+    )
+    filings = [
+        Filing(cik=cik, accession=acc, form=f, filing_date=fd, report_date=rd, primary_document=doc)
+        for acc, f, fd, rd, doc in rows
+        if f == form
+    ]
+    filings.sort(key=lambda x: x.filing_date, reverse=True)
+    return filings[:limit]
+
+
+class EdgarClient:
+    """Polite EDGAR client: identifies itself, rate-limits, retries."""
+
+    def __init__(
+        self,
+        user_agent: str,
+        *,
+        raw_dir: Path,
+        min_interval: float = 0.2,  # <= 5 requests/second, under the SEC's 10/s cap
+        retries: int = 3,
+        backoff: float = 2.0,  # seconds before the first retry, doubling each time
+        transport: httpx.BaseTransport | None = None,
+    ):
+        self.raw_dir = Path(raw_dir)
+        self.min_interval = min_interval
+        self.retries = retries
+        self.backoff = backoff
+        self._last_request = 0.0
+        self._client = httpx.Client(
+            headers={"User-Agent": user_agent, "Accept-Encoding": "gzip, deflate"},
+            timeout=30.0,
+            follow_redirects=True,
+            transport=transport,
+        )
+
+    def close(self) -> None:
+        self._client.close()
+
+    def _get(self, url: str) -> httpx.Response:
+        for attempt in range(1, self.retries + 1):
+            wait = self.min_interval - (time.monotonic() - self._last_request)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_request = time.monotonic()
+            response = self._client.get(url)
+            if response.status_code in (429, 500, 502, 503, 504) and attempt < self.retries:
+                time.sleep(self.backoff * 2 ** (attempt - 1))
+                continue
+            response.raise_for_status()
+            return response
+        raise RuntimeError("unreachable")  # the loop always returns or raises
+
+    def ticker_to_cik(self, ticker: str) -> str:
+        return resolve_cik(self._get(TICKERS_URL).json(), ticker)
+
+    def latest_10ks(self, ticker: str, n: int = 2) -> list[Filing]:
+        cik = self.ticker_to_cik(ticker)
+        submissions = self._get(SUBMISSIONS_URL.format(cik=cik)).json()
+        return select_filings(submissions, form="10-K", limit=n)
+
+    def raw_path(self, filing: Filing) -> Path:
+        return self.raw_dir / filing.cik / filing.accession / filing.primary_document
+
+    def download(self, filing: Filing) -> Path:
+        """Fetch the primary document once; later calls reuse the stored copy."""
+        path = self.raw_path(filing)
+        if path.exists():
+            return path
+        content = self._get(filing.url).content
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        meta = {
+            "url": filing.url,
+            "accession": filing.accession,
+            "form": filing.form,
+            "filing_date": filing.filing_date,
+            "report_date": filing.report_date,
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "bytes": len(content),
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+        }
+        path.with_name(path.name + ".meta.json").write_text(json.dumps(meta, indent=2))
+        return path
