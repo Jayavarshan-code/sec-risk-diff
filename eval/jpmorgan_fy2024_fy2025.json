@@ -1,0 +1,315 @@
+{
+  "description": "Hand-labelled alignment of JPMorgan's risk factors, FY2024 10-K (old) to FY2025 10-K (new). Indexes are risks.json 'index'.",
+  "old_accession": "0000019617-25-000270",
+  "new_accession": "0001628280-26-008131",
+  "labeller": "Claude. Headings of both filings read for pairing; word-level edits read for 10 pairs; for the rest the size of the rewrite after ignoring modal-verb swaps, page numbers and bullets was used (marked in the notes). One labeller; not independently reviewed.",
+  "rule": "Same rule as the Apple key. JPMorgan rewrote its text in plainer language, replacing 'can' and 'may' with 'could'; those swaps alone do not count as a change.",
+  "pairs": [
+    {
+      "old": 0,
+      "new": 0,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Heavily rewritten (about 530 core words changed)."
+    },
+    {
+      "old": 1,
+      "new": 1,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Heavily rewritten (about 410 core words changed)."
+    },
+    {
+      "old": 41,
+      "new": 2,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Legal risk heading and text rewritten; 453 words became 134."
+    },
+    {
+      "old": 2,
+      "new": 3,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Heavily rewritten; 519 words became 693."
+    },
+    {
+      "old": 3,
+      "new": 4,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Heading changed to compliance cost; about 220 core words changed."
+    },
+    {
+      "old": 4,
+      "new": 5,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Reworded and trimmed; removes 'national, state or local'; no clear new fact."
+    },
+    {
+      "old": 5,
+      "new": 6,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Heading changes meaning: from orderly-resolution requirements to regulatory evaluation of the resolution plan."
+    },
+    {
+      "old": 6,
+      "new": 7,
+      "label": "unchanged",
+      "confidence": "high",
+      "note": "Only 'for purposes of recapitalizing' to 'to recapitalize', bullet marks and a page number; 6 core words."
+    },
+    {
+      "old": 7,
+      "new": 8,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 175 core words changed."
+    },
+    {
+      "old": 8,
+      "new": 9,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Large rewrite (about 100-150 core words changed); edits not individually read."
+    },
+    {
+      "old": 9,
+      "new": 10,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 250 core words changed; consumer-business discussion rewritten."
+    },
+    {
+      "old": 10,
+      "new": 11,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 185 core words changed."
+    },
+    {
+      "old": 11,
+      "new": 12,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 160 core words changed."
+    },
+    {
+      "old": 12,
+      "new": 13,
+      "label": "unchanged",
+      "confidence": "borderline",
+      "note": "Modal verbs and a reworded sentence on timing of disposal; no new fact found."
+    },
+    {
+      "old": 13,
+      "new": 14,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 310 core words changed."
+    },
+    {
+      "old": 14,
+      "new": 15,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Adds that borrowers may under-maintain or misrepresent collateral; drops 'in stressed market conditions'."
+    },
+    {
+      "old": 15,
+      "new": 16,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 225 core words changed."
+    },
+    {
+      "old": 16,
+      "new": 17,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Large rewrite (about 100-150 core words changed); edits not individually read."
+    },
+    {
+      "old": 17,
+      "new": 18,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 150 core words changed; parent-company funding text rewritten."
+    },
+    {
+      "old": 18,
+      "new": 19,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Heading reframed to liquidity and funding cost; adds that JPMorganChase has experienced downgrades before."
+    },
+    {
+      "old": 19,
+      "new": 20,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Same capital subject but the heading changes from maintaining capital levels to the ability to distribute capital; pairing is a judgement call."
+    },
+    {
+      "old": 20,
+      "new": 21,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 780 core words changed; 1,232 words became 775."
+    },
+    {
+      "old": 21,
+      "new": 23,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 720 core words changed."
+    },
+    {
+      "old": 22,
+      "new": 24,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Same length but about 150 core words changed (ratio 0.53)."
+    },
+    {
+      "old": 23,
+      "new": 25,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Drops the reliance on key external parties' workforces; about 165 core words changed."
+    },
+    {
+      "old": 24,
+      "new": 26,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 690 core words changed; 683 words became 356."
+    },
+    {
+      "old": 25,
+      "new": 27,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 240 core words changed."
+    },
+    {
+      "old": 26,
+      "new": 28,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Heading reframed from data quality to data management failures; about 110 core words changed, edits not individually read."
+    },
+    {
+      "old": 27,
+      "new": 29,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Drops a sentence about costs of oversight initiatives and a bullet; about 45 core words changed."
+    },
+    {
+      "old": 28,
+      "new": 30,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Heading reframed; 259 words became 133."
+    },
+    {
+      "old": 29,
+      "new": 31,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "About 120 core words changed out of 608; edits not individually read."
+    },
+    {
+      "old": 30,
+      "new": 32,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Reworded; drops 'There can be no assurance'; global reporting obligations replace evolving laws."
+    },
+    {
+      "old": 31,
+      "new": 33,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Large rewrite (about 100-150 core words changed); edits not individually read."
+    },
+    {
+      "old": 32,
+      "new": 34,
+      "label": "modified",
+      "confidence": "high",
+      "note": "About 355 core words changed."
+    },
+    {
+      "old": 33,
+      "new": 36,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Climate risk cut from 453 words to 162."
+    },
+    {
+      "old": 34,
+      "new": 37,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Conduct risk cut from 554 words to 160; heading changed."
+    },
+    {
+      "old": 35,
+      "new": 38,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Reputation risk cut from 791 words to 212."
+    },
+    {
+      "old": 36,
+      "new": 39,
+      "label": "unchanged",
+      "confidence": "borderline",
+      "note": "Mostly modal verbs and tighter wording; adds 'actual or potential'; no new fact."
+    },
+    {
+      "old": 37,
+      "new": 40,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Large rewrite (about 100-150 core words changed); edits not individually read."
+    },
+    {
+      "old": 38,
+      "new": 41,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Drops 'less established or predictable'; expropriation list reworded."
+    },
+    {
+      "old": 39,
+      "new": 42,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Heading changed; absorbs the immigration and travel policy content of old risk 40."
+    }
+  ],
+  "new_only": [
+    {
+      "new": 22,
+      "confidence": "borderline",
+      "note": "Carved from the second half of old risk 20 (external operational systems)."
+    },
+    {
+      "new": 35,
+      "confidence": "high",
+      "note": "Advanced technologies such as generative and agentic AI; no old heading on this."
+    }
+  ],
+  "removed_only": [
+    {
+      "old": 40,
+      "confidence": "borderline",
+      "note": "Immigration and travel policies; its content now sits inside new risk 42 (workforce)."
+    }
+  ]
+}

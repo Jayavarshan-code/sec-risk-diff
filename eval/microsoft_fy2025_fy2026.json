@@ -1,0 +1,188 @@
+{
+  "description": "Hand-labelled alignment of Microsoft's risk factors, FY2025 10-K (old) to FY2026 10-K (new). Indexes are risks.json 'index'.",
+  "old_accession": "0000950170-25-100235",
+  "new_accession": "0001193125-26-323660",
+  "labeller": "Claude, from both headings and a word-level diff of every pair, plus the opening text of the three split cases. One labeller; not independently reviewed.",
+  "rule": "Same rule as the Apple key. Split cases (one old risk became two new ones) are marked borderline: any single pairing is a judgement call.",
+  "pairs": [
+    {
+      "old": 0,
+      "new": 0,
+      "label": "modified",
+      "confidence": "high",
+      "note": "AI investing bullets added and rewritten; about 250 words changed."
+    },
+    {
+      "old": 1,
+      "new": 2,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Split: old 1 became new 1 (investment) and new 2 (execution and competition). Paired with new 2 by its heading and execution bullets."
+    },
+    {
+      "old": 2,
+      "new": 3,
+      "label": "unchanged",
+      "confidence": "high",
+      "note": "Identical text."
+    },
+    {
+      "old": 3,
+      "new": 4,
+      "label": "modified",
+      "confidence": "high",
+      "note": "OpenAI-related passage replaced; legal and regulatory challenge wording added."
+    },
+    {
+      "old": 4,
+      "new": 5,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Cyber risk text substantially extended (security practices of third parties, evolving regulation)."
+    },
+    {
+      "old": 5,
+      "new": 6,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "'Despite our efforts' hedging reworded; no new fact found."
+    },
+    {
+      "old": 6,
+      "new": 7,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Adds agentic AI and limitations on protections as new factors."
+    },
+    {
+      "old": 7,
+      "new": 8,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Adds parental controls and adolescent protections; regulatory discussion rewritten."
+    },
+    {
+      "old": 8,
+      "new": 9,
+      "label": "unchanged",
+      "confidence": "high",
+      "note": "Only a page marker differs."
+    },
+    {
+      "old": 9,
+      "new": 10,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Adds the amplifying effect of AI scale and adoption; large rewrite."
+    },
+    {
+      "old": 10,
+      "new": 13,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Split: old 10 opening went to new 11; paired with new 13 by its outage heading and adds resource cost and availability."
+    },
+    {
+      "old": 11,
+      "new": 12,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Split: old 11 became new 12 (supply, opening text near-verbatim) and new 14 (quality). Paired with new 12."
+    },
+    {
+      "old": 12,
+      "new": 15,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Adds government restrictions on AI, energy and emissions, sanctions policy."
+    },
+    {
+      "old": 13,
+      "new": 16,
+      "label": "unchanged",
+      "confidence": "borderline",
+      "note": "Only 'products and' inserted."
+    },
+    {
+      "old": 14,
+      "new": 17,
+      "label": "unchanged",
+      "confidence": "high",
+      "note": "Only a page marker differs."
+    },
+    {
+      "old": 15,
+      "new": 18,
+      "label": "unchanged",
+      "confidence": "borderline",
+      "note": "Two small deletions ('For example, the', 'the establishment of a'); no new fact."
+    },
+    {
+      "old": 16,
+      "new": 19,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Drops the sentence that changes in law may weaken patent protection."
+    },
+    {
+      "old": 17,
+      "new": 20,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Adds 'inference' as a covered activity."
+    },
+    {
+      "old": 18,
+      "new": 21,
+      "label": "modified",
+      "confidence": "borderline",
+      "note": "Adds 'quality' and 'accessibility' to the brand risk list."
+    },
+    {
+      "old": 19,
+      "new": 22,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Adds a list of economic factors."
+    },
+    {
+      "old": 20,
+      "new": 23,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Adds the Middle East as an example; rewrites the hardware disruption sentence."
+    },
+    {
+      "old": 21,
+      "new": 24,
+      "label": "modified",
+      "confidence": "high",
+      "note": "Adds sanctions toward third countries; drops US-Europe reference."
+    },
+    {
+      "old": 22,
+      "new": 25,
+      "label": "unchanged",
+      "confidence": "high",
+      "note": "Only a page number differs."
+    }
+  ],
+  "new_only": [
+    {
+      "new": 1,
+      "confidence": "borderline",
+      "note": "Carved out of old risk 1 (investment and capital spending)."
+    },
+    {
+      "new": 11,
+      "confidence": "borderline",
+      "note": "Opening text carried over from old risk 10 (infrastructure expansion)."
+    },
+    {
+      "new": 14,
+      "confidence": "borderline",
+      "note": "Quality half of old risk 11."
+    }
+  ],
+  "removed_only": []
+}
