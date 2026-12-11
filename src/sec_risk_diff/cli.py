@@ -15,7 +15,7 @@ from sec_risk_diff import db as database
 from sec_risk_diff import load as loader
 from sec_risk_diff import ask as asking
 from sec_risk_diff import analysis_eval, chat as chatting, chat_store, classify
-from sec_risk_diff import answer_eval
+from sec_risk_diff import answer_eval, universe
 from sec_risk_diff import search as searching
 from sec_risk_diff import rag_eval, rag_index, retrieve
 from sec_risk_diff import report as reports
@@ -33,7 +33,7 @@ def make_llm(args: argparse.Namespace):
 from sec_risk_diff.segment import Risk
 from sec_risk_diff.embed import EmbeddingError, HashingEmbedder, OllamaEmbedder
 from sec_risk_diff.index import VectorIndex
-from sec_risk_diff.ingest.edgar import EdgarClient
+from sec_risk_diff.ingest.edgar import EdgarClient, UnknownTickerError
 from sec_risk_diff.pipeline import index_filing, process_filing
 from sec_risk_diff.store import Manifest
 
@@ -279,13 +279,16 @@ def _rag_eval(args: argparse.Namespace) -> int:
                 m = rag_eval.evaluate_retrieval(questions, search)
                 rows.append((label, m))
 
-            run("keyword (no embeddings)", lambda q: retrieve.keyword_search(conn, q["question"], k=10, ciks=[q["cik"]]))
+            run("keyword (no embeddings)", lambda q: retrieve.keyword_search(conn, q["question"], k=40, ciks=[q["cik"]]))
             for spec in args.recipes:
                 embedder, header = rag_index.parse_recipe(spec)
                 recipe = rag_index.recipe_name(embedder, header)
                 vectors = dict(zip((q["id"] for q in questions), embedder.embed_queries([q["question"] for q in questions])))
-                run(f"{spec} / vector", lambda q: retrieve.vector_search(conn, vectors[q["id"]], recipe, k=10, ciks=[q["cik"]]))
-                run(f"{spec} / hybrid", lambda q: retrieve.hybrid_search(conn, q["question"], vectors[q["id"]], recipe, k=10, ciks=[q["cik"]]))
+                run(f"{spec} / vector", lambda q: retrieve.vector_search(conn, vectors[q["id"]], recipe, k=40, ciks=[q["cik"]]))
+                run(f"{spec} / hybrid", lambda q: retrieve.hybrid_search(conn, q["question"], vectors[q["id"]], recipe, k=40, ciks=[q["cik"]]))
+                for chars in args.expand:
+                    run(f"{spec} / vector + expand {chars}", lambda q, chars=chars: searching.expand_hits(
+                        conn, retrieve.vector_search(conn, vectors[q["id"]], recipe, k=40, ciks=[q["cik"]]), config.PROCESSED_DIR, max_chars=chars))
                 for lam in args.rerank_lams if spec == args.rerank_recipe else ():
                     def reranked(q, lam=lam):
                         pool = retrieve.vector_search(conn, vectors[q["id"]], recipe, k=30, ciks=[q["cik"]])
@@ -295,10 +298,8 @@ def _rag_eval(args: argparse.Namespace) -> int:
     except (ValueError, EmbeddingError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    print(f"{len(questions)} questions\n")
-    print(f"{'setup':34} {'hit@1':>6} {'hit@3':>6} {'hit@5':>6} {'recall@5':>9} {'MRR':>6}  misses")
-    for label, m in rows:
-        print(f"{label:34} {m.hit[1]:6.2f} {m.hit[3]:6.2f} {m.hit[5]:6.2f} {m.recall_at_5:9.2f} {m.mrr:6.2f}  {len(m.misses)}")
+    print(f"{len(questions)} questions from {args.questions}; scored per risk (several chunks of one risk count once)\n")
+    print(rag_eval.format_report(rows, baseline=args.baseline))
     if args.show_misses:
         for label, m in rows:
             print(f"misses [{label}]: {', '.join(m.misses) or 'none'}")
@@ -319,7 +320,7 @@ def _answer_eval(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     with conn:
-        searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank)
+        searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank, expand=args.expand)
 
         def new_session(ticker):
             session = chatting.ChatSession(llm, lambda q, k: [], k=args.k, history_turns=args.history, ticker=ticker, searcher=searcher)
@@ -339,6 +340,86 @@ def _answer_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ingest_universe(args: argparse.Namespace) -> int:
+    client = EdgarClient(config.sec_user_agent(), raw_dir=config.RAW_DIR)
+    manifest = Manifest(config.MANIFEST_PATH)
+    try:
+        tickers = list(args.tickers or [])
+        if args.tickers_file:
+            tickers += universe.read_ticker_file(Path(args.tickers_file).read_text(encoding="utf-8"))
+        if not tickers and not args.all:
+            print("error: give --tickers, --tickers-file or --all", file=sys.stderr)
+            return 2
+        try:
+            companies = universe.select_universe(client.tickers_json(), tickers or None, limit=args.limit, offset=args.offset)
+        except UnknownTickerError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print(f"{len(companies)} companies, newest {args.n} 10-K(s) each; progress in {args.progress}")
+        counts = universe.run_batch(companies, client=client, manifest=manifest, n=args.n, raw_dir=config.RAW_DIR,
+                                    processed_dir=config.PROCESSED_DIR, progress_path=Path(args.progress), process=process_filing)
+    finally:
+        client.close()
+        manifest.close()
+    print("finished: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    print("next: `db load`, then `rag-index` to make them searchable")
+    return 0 if counts["error"] == 0 else 1
+
+
+def _reparse(args: argparse.Namespace) -> int:
+    manifest = Manifest(config.MANIFEST_PATH)
+    try:
+        counts = universe.reparse_all(config.RAW_DIR, config.PROCESSED_DIR, manifest=manifest, process=process_filing,
+                                      say=(lambda s: None) if args.quiet else print)
+    finally:
+        manifest.close()
+    print("reparsed: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    print("next: `db load` to bring the database up to date")
+    return 0
+
+
+def _backfill_companies(args: argparse.Namespace) -> int:
+    client = EdgarClient(config.sec_user_agent(), raw_dir=config.RAW_DIR)
+    try:
+        with database.connect() as conn:
+            fixed = universe.backfill_companies(conn, client, config.RAW_DIR)
+    finally:
+        client.close()
+    for c in fixed:
+        print(f"{c.cik}  {c.ticker or '-':6} {c.name}")
+    print(f"filled in {len(fixed)} companies")
+    return 0
+
+
+def _rag_synth(args: argparse.Namespace) -> int:
+    from sec_risk_diff import synth_questions
+
+    try:
+        with database.connect() as conn:
+            rows = conn.execute(
+                "SELECT f.cik, r.accession, r.idx, r.heading, r.body,"
+                " f.report_date = (SELECT max(f2.report_date) FROM filings f2 WHERE f2.cik = f.cik) AS newest"
+                " FROM risks r JOIN filings f ON f.accession = r.accession ORDER BY f.cik, r.accession, r.idx").fetchall()
+    except database.DatabaseNotConfigured as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    keys = ("cik", "accession", "idx", "heading", "body", "newest")
+    questions = synth_questions.make_questions([dict(zip(keys, r)) for r in rows], early=args.early, late=args.late, seed=args.seed)
+    out = {
+        "description": "Known-item retrieval questions made from the filings: a sentence from inside a risk, with words from the risk's "
+                       "heading removed. Gold = every risk of that company containing the sentence verbatim (exact string match, no labeller). "
+                       "Group 'late' = the sentence starts 2400+ characters into a long risk; 'early' = nearer its start. "
+                       "Favours word overlap; reworded questions need a person or a model.",
+        "seed": args.seed,
+        "questions": questions,
+    }
+    Path(args.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    groups = {g: sum(1 for q in questions if q["group"] == g) for g in ("early", "late")}
+    print(f"wrote {len(questions)} questions to {args.out} ({groups['early']} early, {groups['late']} late) "
+          f"across {len({q['cik'] for q in questions})} companies")
+    return 0
+
+
 def _chunk_sweep(args: argparse.Namespace) -> int:
     from sec_risk_diff import chunk_sweep
 
@@ -351,11 +432,9 @@ def _chunk_sweep(args: argparse.Namespace) -> int:
     except (ValueError, EmbeddingError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    print(f"{len(questions)} questions, recipe {args.recipe}; chunks are re-made in memory, the database is not changed\n")
-    print(f"{'max:overlap':>12} {'chunks':>7} {'hit@1':>6} {'hit@3':>6} {'hit@5':>6} {'recall@5':>9} {'MRR':>6}")
-    for r in rows:
-        m = r.metrics
-        print(f"{r.max_chars}:{r.overlap_chars:>4} {r.chunks:>7} {m.hit[1]:6.2f} {m.hit[3]:6.2f} {m.hit[5]:6.2f} {m.recall_at_5:9.2f} {m.mrr:6.2f}")
+    print(f"{len(questions)} questions, recipe {args.recipe}; scored per risk; chunks are re-made in memory, the database is not changed\n")
+    print(rag_eval.format_report([(f"{r.max_chars}:{r.overlap_chars} ({r.chunks} chunks)", r.metrics) for r in rows],
+                                 baseline=f"{args.baseline} ({next((r.chunks for r in rows if f'{r.max_chars}:{r.overlap_chars}' == args.baseline), 0)} chunks)"))
     return 0
 
 
@@ -410,7 +489,7 @@ def _ask(args: argparse.Namespace) -> int:
                 if not ciks:
                     print(f"error: no company with ticker {args.ticker} in the database", file=sys.stderr)
                     return 2
-            searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank)
+            searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank, expand=args.expand)
             hits = searcher(args.question, args.k, args.ticker)
             if searcher.last_scope:
                 print(f"(searched: {searcher.last_scope})")
@@ -448,7 +527,7 @@ def _chat(args: argparse.Namespace) -> int:
             conn.commit()  # a read opens a transaction; do not sit in it while waiting for the user
             return found
 
-        searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank)
+        searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank, expand=args.expand)
         session = chatting.ChatSession(llm, lambda q, k: [], k=args.k, history_turns=args.history, ticker=args.ticker,
                                        searcher=searcher)
         session.search = lambda question, k: searcher(question, k, session.ticker)
@@ -523,7 +602,7 @@ def _classify_eval(args: argparse.Namespace) -> int:
     print(f"{len(rows)} labelled pairs ({y.count('unchanged')} unchanged, {y.count('modified')} modified) "
           f"from {len(set(groups))} companies" + (" (high-confidence only)" if args.high_only else ""))
     results = {
-        "fixed rule, 98% identical": classify.fixed_rule(ratio, y, groups, names, 0.98),
+        f"fixed rule, {UNCHANGED_MIN_RATIO:.1%} identical": classify.fixed_rule(ratio, y, groups, names, UNCHANGED_MIN_RATIO),
         "one cutoff, re-tuned per fold": classify.evaluate_threshold_loco(ratio, y, groups, names),
         "own model (12 features)": classify.evaluate_loco(X, y, groups, names),
     }
@@ -719,6 +798,8 @@ def main(argv: list[str] | None = None) -> int:
     rage.add_argument("--questions", default="eval/rag_questions.json")
     rage.add_argument("--recipes", nargs="+", default=["hash", "hash+header", "nomic", "nomic+header", "nomic+prefix", "nomic+prefix+header"])
     rage.add_argument("--show-misses", action="store_true")
+    rage.add_argument("--expand", nargs="*", type=int, default=[], metavar="CHARS", help="also score passages widened toward their whole risk, at these size limits")
+    rage.add_argument("--baseline", default="nomic+prefix+header / vector", help="setup label to compare every other setup against")
     ans = sub.add_parser("answer-eval", help="run a question set through the full pipeline and score the answers")
     ans.add_argument("--key", default="eval/answer_questions.json")
     ans.add_argument("--only", nargs="*", help="run only these case ids")
@@ -730,11 +811,33 @@ def main(argv: list[str] | None = None) -> int:
     ans.add_argument("--mode", choices=searching.MODES, default="vector")
     ans.add_argument("--filing", default="all")
     ans.add_argument("--rerank", action="store_true")
+    ans.add_argument("--expand", type=int, default=0, metavar="CHARS", help="widen each passage toward its whole risk, up to CHARS characters (0 = off)")
     ans.add_argument("--out", help="write per-case results as JSON")
     ans.set_defaults(func=_answer_eval)
+    ing = sub.add_parser("ingest-universe", help="fetch and parse the latest 10-Ks of many companies; resumable")
+    ing.add_argument("--tickers", nargs="*", help="tickers to ingest")
+    ing.add_argument("--tickers-file", help="file of tickers separated by spaces or lines")
+    ing.add_argument("--all", action="store_true", help="every company EDGAR lists (thousands; use --limit and --offset to go in stages)")
+    ing.add_argument("--limit", type=int, help="at most this many companies")
+    ing.add_argument("--offset", type=int, default=0, help="skip this many companies first")
+    ing.add_argument("-n", type=int, default=2, help="10-Ks per company (newest first)")
+    ing.add_argument("--progress", default=str(config.DATA_DIR / "ingest_progress.jsonl"))
+    ing.set_defaults(func=_ingest_universe)
+    rp = sub.add_parser("reparse", help="parse every downloaded filing again with the current parser (offline)")
+    rp.add_argument("--quiet", action="store_true", help="print only the totals")
+    rp.set_defaults(func=_reparse)
+    bf = sub.add_parser("backfill-companies", help="fill in missing company names and tickers from EDGAR")
+    bf.set_defaults(func=_backfill_companies)
+    synth = sub.add_parser("rag-synth", help="write retrieval questions made from the filings, with exact gold answers")
+    synth.add_argument("--out", default="eval/rag_synth.json")
+    synth.add_argument("--early", type=int, default=4, help="questions per company from the start of a risk")
+    synth.add_argument("--late", type=int, default=2, help="questions per company from deep inside long risks")
+    synth.add_argument("--seed", type=int, default=7)
+    synth.set_defaults(func=_rag_synth)
     sweep = sub.add_parser("chunk-sweep", help="score retrieval at several chunk sizes without touching the database")
     sweep.add_argument("--questions", default="eval/rag_questions.json")
     sweep.add_argument("--recipe", default="nomic+prefix+header")
+    sweep.add_argument("--baseline", default="2400:200", help="setting to compare the others against")
     sweep.add_argument("--settings", nargs="+", default=["800:100", "1200:150", "1800:200", "2400:200", "4000:200"],
                        help="max_chars:overlap_chars pairs")
     sweep.set_defaults(func=_chunk_sweep)
@@ -762,6 +865,7 @@ def main(argv: list[str] | None = None) -> int:
     askp.add_argument("--mode", choices=searching.MODES, default="vector", help="vector (default; best on our questions), keyword, or hybrid")
     askp.add_argument("--filing", default="all", help="all, latest, previous, or a year such as 2025 (default: all, or what the question says)")
     askp.add_argument("--rerank", action="store_true", help="drop near-duplicate passages (off by default; did not help in our tests)")
+    askp.add_argument("--expand", type=int, default=0, metavar="CHARS", help="widen each passage toward its whole risk, up to CHARS characters (0 = off)")
     askp.set_defaults(func=_ask)
 
     ae = sub.add_parser("analysis-eval", help="score an analyze report against a hand review (quotes, claims, key changes)")
@@ -778,6 +882,7 @@ def main(argv: list[str] | None = None) -> int:
     chat_cmd.add_argument("--mode", choices=searching.MODES, default="vector", help="vector (default; best on our questions), keyword, or hybrid")
     chat_cmd.add_argument("--filing", default="all", help="all, latest, previous, or a year such as 2025 (default: all, or what the question says)")
     chat_cmd.add_argument("--rerank", action="store_true", help="drop near-duplicate passages (off by default; did not help in our tests)")
+    chat_cmd.add_argument("--expand", type=int, default=0, metavar="CHARS", help="widen each passage toward its whole risk, up to CHARS characters (0 = off)")
     chat_cmd.add_argument("--no-save", action="store_true", help="do not save the conversation in the database")
     chat_cmd.set_defaults(func=_chat)
     cev = sub.add_parser("candidate-eval", help="rank of each reviewed key change among the candidates shown to the model (no model needed)")

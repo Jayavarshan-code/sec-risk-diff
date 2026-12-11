@@ -132,18 +132,63 @@ def fetch_vectors(conn, chunk_ids: list[int], recipe: str) -> dict[int, np.ndarr
     return {cid: np.asarray(v.to_numpy() if hasattr(v, "to_numpy") else v, dtype=np.float32) for cid, v in rows}
 
 
+def expand_hits(conn, hits: Sequence[Hit], processed_dir, *, max_chars: int = 6000) -> list[Hit]:
+    """Give the model more of the risk a chunk came from.
+
+    A long risk is stored as several chunks, so a retrieved chunk can start or end in the
+    middle of an argument. Each hit is widened to its whole risk when that fits in `max_chars`;
+    for longer risks, to a window of `max_chars` that contains the hit. The result is an exact
+    slice of the filing (so quotes still verify), and hits that now cover the same text are
+    merged into the best-ranked one.
+    """
+    from dataclasses import replace
+
+    spans: dict[tuple[str, int], tuple[int, int] | None] = {}
+    texts: dict[str, str | None] = {}
+    out: list[Hit] = []
+    seen: list[tuple[str, int, int]] = []
+    for h in hits:
+        key = (h.accession, h.risk_idx)
+        if key not in spans:
+            row = conn.execute("SELECT start_offset, end_offset FROM risks WHERE accession = %s AND idx = %s", key).fetchone()
+            spans[key] = (row[0], row[1]) if row else None
+        span = spans[key]
+        if span is None:
+            out.append(h)
+            continue
+        if h.accession not in texts:
+            path = next(iter(processed_dir.glob(f"*/{h.accession}/full.txt")), None)
+            texts[h.accession] = path.read_text(encoding="utf-8") if path else None
+        full = texts[h.accession]
+        if full is None:
+            out.append(h)
+            continue
+        start, end = span
+        if end - start > max_chars:
+            start = max(start, min(h.start - (max_chars - (h.end - h.start)) // 2, end - max_chars))
+            end = min(end, start + max_chars)
+            start = min(start, h.start)
+            end = max(end, h.end)
+        if any(a == h.accession and s < end and start < e for a, s, e in seen):
+            continue  # an earlier, better-ranked hit already covers this text
+        seen.append((h.accession, start, end))
+        out.append(replace(h, start=start, end=end, text=full[start:end]))
+    return out
+
+
 class Searcher:
     """Callable `(question, k, ticker=None) -> hits` used by ask and chat."""
 
     def __init__(self, conn, embedder, recipe: str, *, mode: str = "vector", filing: str = "all",
                  rerank: bool = False, lam: float = 0.7, pool_factor: int = 3,
-                 embed: Callable[[str], np.ndarray] | None = None):
+                 embed: Callable[[str], np.ndarray] | None = None, expand: int = 0, processed_dir=None):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {', '.join(MODES)}")
         self.conn, self.embedder, self.recipe = conn, embedder, recipe
         self.mode, self.filing, self.rerank, self.lam, self.pool_factor = mode, filing, rerank, lam, pool_factor
         self._embed = embed or (lambda q: embedder.embed_queries([q])[0])
         self.last_scope = ""  # what the last search did, for the user to see
+        self.expand, self.processed_dir = expand, processed_dir  # expand > 0: widen each hit toward its whole risk, up to that many characters
 
     def _ciks_for_ticker(self, ticker):
         return [r[0] for r in self.conn.execute(
@@ -183,6 +228,10 @@ class Searcher:
             if self.rerank and hits:
                 hits = mmr(hits, fetch_vectors(self.conn, [h.chunk_id for h in hits], self.recipe), qv, k, self.lam)
             self.last_scope = ", ".join(scope)
-            return hits[:k]
+            hits = hits[:k]
+            if self.expand and hits:
+                from . import config
+                hits = expand_hits(self.conn, hits, self.processed_dir or config.PROCESSED_DIR, max_chars=self.expand)
+            return hits
         finally:
             self.conn.commit()  # a read opens a transaction; never sit in it while a model thinks

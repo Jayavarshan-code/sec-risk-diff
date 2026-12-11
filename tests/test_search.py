@@ -139,3 +139,77 @@ def test_unknown_mode_is_rejected(corpus):
 def test_rerank_returns_k_passages_without_repeating_any(corpus):
     hits = searcher(corpus, rerank=True)("tariffs trade disputes component costs", 3)
     assert len(hits) == 3 and len({h.chunk_id for h in hits}) == 3
+
+
+# --- expand_hits: widen a chunk toward its whole risk -------------------------------------------
+
+class _Cur:
+    def __init__(self, row):
+        self.row = row
+
+    def fetchone(self):
+        return self.row
+
+
+class _SpanConn:
+    """Answers the one query expand_hits makes: the risk's offsets, by (accession, idx)."""
+
+    def __init__(self, spans):
+        self.spans = spans
+
+    def execute(self, sql, params):
+        return _Cur(self.spans.get(tuple(params)))
+
+
+def _chunk_hit(chunk_id, acc, idx, start, end, text, score=1.0):
+    return Hit(chunk_id, acc, "1", None, None, None, idx, None, "h", start, end, text, score, "vector")
+
+
+def _filing(tmp_path, acc="A-1", size=10000):
+    text = "".join(f"{i:05d}|" for i in range(size // 6 + 1))[:size]
+    folder = tmp_path / "0001" / acc
+    folder.mkdir(parents=True)
+    (folder / "full.txt").write_text(text, encoding="utf-8")
+    return text
+
+
+def test_a_short_risk_is_widened_to_the_whole_risk_as_an_exact_slice(tmp_path):
+    from sec_risk_diff.search import expand_hits
+
+    full = _filing(tmp_path)
+    conn = _SpanConn({("A-1", 0): (100, 2100)})
+    out = expand_hits(conn, [_chunk_hit(1, "A-1", 0, 900, 1500, full[900:1500])], tmp_path, max_chars=6000)
+    assert (out[0].start, out[0].end) == (100, 2100)
+    assert out[0].text == full[100:2100]
+
+
+def test_a_long_risk_gets_a_window_that_contains_the_hit_and_respects_the_limit(tmp_path):
+    from sec_risk_diff.search import expand_hits
+
+    full = _filing(tmp_path)
+    conn = _SpanConn({("A-1", 0): (0, 9000)})
+    for start in (0, 3000, 8000):
+        h = _chunk_hit(1, "A-1", 0, start, start + 600, full[start:start + 600])
+        w = expand_hits(conn, [h], tmp_path, max_chars=3000)[0]
+        assert w.start <= h.start and h.end <= w.end
+        assert w.end - w.start <= 3000 and 0 <= w.start and w.end <= 9000
+        assert w.text == full[w.start:w.end]
+
+
+def test_chunks_of_one_risk_collapse_into_the_best_ranked_one(tmp_path):
+    from sec_risk_diff.search import expand_hits
+
+    full = _filing(tmp_path)
+    conn = _SpanConn({("A-1", 0): (0, 3000), ("A-1", 1): (3000, 4000)})
+    hits = [_chunk_hit(1, "A-1", 0, 2000, 2500, "x", 0.9), _chunk_hit(2, "A-1", 1, 3100, 3300, "y", 0.8),
+            _chunk_hit(3, "A-1", 0, 0, 500, "z", 0.7)]
+    out = expand_hits(conn, hits, tmp_path, max_chars=6000)
+    assert [h.chunk_id for h in out] == [1, 2]
+
+
+def test_a_hit_with_no_risk_row_or_no_file_is_left_alone(tmp_path):
+    from sec_risk_diff.search import expand_hits
+
+    h = _chunk_hit(1, "A-1", 0, 5, 9, "abcd")
+    assert expand_hits(_SpanConn({}), [h], tmp_path)[0] is h
+    assert expand_hits(_SpanConn({("A-1", 0): (0, 100)}), [h], tmp_path)[0] is h

@@ -36,7 +36,7 @@ def _hit(accession: str, cik: str, risk_idx: int, text: str, score: float) -> Hi
 
 
 def sweep(conn, questions: Sequence[dict], embedder, settings: Sequence[tuple[int, int]], processed_dir: Path,
-          *, header: bool = True, k: int = 10) -> list[SweepRow]:
+          *, header: bool = True, k: int = 40) -> list[SweepRow]:
     ciks = sorted({q["cik"] for q in questions})
     filings = conn.execute(
         "SELECT f.accession, f.cik, f.report_date, co.name, co.ticker FROM filings f JOIN companies co ON co.cik = f.cik "
