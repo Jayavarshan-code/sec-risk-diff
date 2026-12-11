@@ -37,7 +37,7 @@ def test_migrate_creates_every_table_and_the_vector_extension(conn):
 
 def test_migrate_is_idempotent(conn):
     assert db.migrate(conn) == []
-    assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 1
+    assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == len(list(db.MIGRATIONS_DIR.glob("*.sql")))
 
 
 def test_editing_an_applied_migration_is_refused(conn, tmp_path):
@@ -48,12 +48,12 @@ def test_editing_an_applied_migration_is_refused(conn, tmp_path):
 
 def test_a_failing_migration_leaves_no_trace(conn, tmp_path):
     (tmp_path / "001_init.sql").write_text((db.MIGRATIONS_DIR / "001_init.sql").read_text(encoding="utf-8"))
-    (tmp_path / "002_bad.sql").write_text("CREATE TABLE half_done (x int); SELECT 1/0;")
+    (tmp_path / "099_bad.sql").write_text("CREATE TABLE half_done (x int); SELECT 1/0;")
     with pytest.raises(psycopg.errors.DivisionByZero):
         db.migrate(conn, tmp_path)
     conn.rollback()
     assert conn.execute("SELECT to_regclass('half_done')").fetchone()[0] is None
-    assert conn.execute("SELECT count(*) FROM schema_migrations WHERE version = '002'").fetchone()[0] == 0
+    assert conn.execute("SELECT count(*) FROM schema_migrations WHERE version = '099'").fetchone()[0] == 0
 
 
 def test_bad_migration_names_are_rejected(tmp_path):

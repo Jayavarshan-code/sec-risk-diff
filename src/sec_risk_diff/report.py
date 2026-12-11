@@ -46,6 +46,7 @@ class FindingRow:
     summary: str
     error: str
     evidence: list[EvidenceRow] = field(default_factory=list)
+    changes: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -79,16 +80,16 @@ def load_report(conn: psycopg.Connection, run_id: int) -> ReportData:
 
     rows = conn.execute(
         "SELECT f.id, a.label, COALESCE(rn.heading, ro.heading), COALESCE(rn.category, ro.category),"
-        " f.status, f.significance, f.summary, f.error"
+        " f.status, f.significance, f.summary, f.error, f.changes"
         " FROM findings f JOIN alignments a ON a.id = f.alignment_id"
         " LEFT JOIN risks rn ON rn.id = a.new_risk_id LEFT JOIN risks ro ON ro.id = a.old_risk_id"
         " WHERE a.run_id = %s ORDER BY f.id", (run_id,),
     ).fetchall()
     findings = []
-    for fid, label, heading, category, status, significance, summary, error in rows:
+    for fid, label, heading, category, status, significance, summary, error, changes in rows:
         ev = [EvidenceRow(*e) for e in conn.execute(
             "SELECT side, quote, verified, start_offset, end_offset, reason FROM evidence WHERE finding_id = %s ORDER BY id", (fid,))]
-        findings.append(FindingRow(label, heading, category, status, significance, summary, error, ev))
+        findings.append(FindingRow(label, heading, category, status, significance, summary, error, ev, changes or []))
     return ReportData(company, old_period or "?", new_period or "?", old_acc, new_acc, model, counts, findings)
 
 
@@ -133,6 +134,10 @@ def render_markdown(data: ReportData) -> str:
                 lines += [f"**Analysis failed:** {f.error}", ""]
             if f.summary:
                 lines += [f.summary, ""]
+            for ch in f.changes:
+                lines.append(f"- **{ch['type']}**, " + ("confirmed" if ch["status"] == "verified" else f"NOT CONFIRMED ({ch['reason']})") + f": {ch['description']}")
+            if f.changes:
+                lines.append("")
             for e in f.evidence:
                 if e.verified:
                     lines += [f"> {e.quote}", f"> — {e.side} filing, verified, {_span(e, data)}", ""]
@@ -178,6 +183,11 @@ def render_html(data: ReportData) -> str:
                 parts.append(f"<p class=bad><strong>Analysis failed:</strong> {esc(f.error)}</p>")
             if f.summary:
                 parts.append(f"<p>{esc(f.summary)}</p>")
+            if f.changes:
+                parts.append("<ul>" + "".join(
+                    f"<li><strong>{esc(ch['type'])}</strong>, "
+                    + ("<span class=ok>confirmed</span>" if ch["status"] == "verified" else f"<span class=bad>not confirmed ({esc(ch['reason'])})</span>")
+                    + f": {esc(ch['description'])}</li>" for ch in f.changes) + "</ul>")
             for e in f.evidence:
                 if e.verified:
                     parts.append(f"<blockquote>{esc(e.quote)}<span class=src><span class=ok>verified</span> · {esc(e.side)} filing · {esc(_span(e, data))}</span></blockquote>")

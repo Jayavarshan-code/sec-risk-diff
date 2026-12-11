@@ -59,7 +59,7 @@ def good(**over):
 
 
 def run(match, reply):
-    return analyze_match(match, old_filing_text=OLD_FILING, new_filing_text=NEW_FILING, llm=Scripted(reply))
+    return analyze_match(match, old_filing_text=OLD_FILING, new_filing_text=NEW_FILING, llm=Scripted(reply), program_pick=False)
 
 
 def test_real_quotes_give_a_verified_finding_with_exact_spans():
@@ -160,9 +160,9 @@ def test_changed_passages_finds_insertions_deletions_and_replacements():
     assert ("b", "x") in spans and ("d", "") in spans and ("", "f") in spans
 
 
-def test_system_prompt_forbids_the_things_the_verifier_rejects():
+def test_system_prompt_tells_the_model_to_use_ids_and_never_to_quote():
     from sec_risk_diff.analyze import SYSTEM_PROMPT
-    assert "exactly" in SYSTEM_PROMPT and '"..."' in SYSTEM_PROMPT
+    assert "Use only the ids you are given" in SYSTEM_PROMPT and "Copy nothing" in SYSTEM_PROMPT
 
 
 def _ollama(handler):

@@ -78,3 +78,17 @@ def test_a_partial_report_is_refused(conn, tmp_path):
     with pytest.raises(results.ReportImportError, match="partial"):
         results.save_report(conn, r)
     assert conn.execute("SELECT count(*) FROM analysis_runs").fetchone()[0] == 0
+
+
+def test_changes_are_stored_with_the_finding_and_read_back(conn, tmp_path):
+    old, new = two_filings(conn, tmp_path)
+    ch = [{"type": "added", "description": "New AI paragraph.", "old_quote": "", "new_quote": "q", "status": "verified", "reason": ""},
+          {"type": "removed", "description": "Dropped.", "old_quote": "x", "new_quote": "", "status": "unverified", "reason": "still in the new risk"}]
+    results.save_report(conn, report(old, new, [finding(None, 2, "new", changes=ch)]))
+    assert conn.execute("SELECT changes FROM findings").fetchone()[0] == ch
+
+
+def test_a_report_without_changes_still_imports(conn, tmp_path):
+    old, new = two_filings(conn, tmp_path)
+    results.save_report(conn, report(old, new, [finding(None, 2, "new")]))
+    assert conn.execute("SELECT changes FROM findings").fetchone()[0] == []

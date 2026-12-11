@@ -82,3 +82,18 @@ def test_load_report_reads_a_saved_run_from_the_database(conn, tmp_path):
     import pytest
     with pytest.raises(LookupError):
         rp.load_report(conn, 999999)
+
+
+def test_changes_are_shown_with_their_confirmation_state():
+    from sec_risk_diff import report as rp
+
+    ch = [{"type": "added", "description": "New AI paragraph.", "old_quote": "", "new_quote": "q", "status": "verified", "reason": ""},
+          {"type": "removed", "description": "Dropped <b>x</b>.", "old_quote": "x", "new_quote": "", "status": "unverified", "reason": "still in the new risk"}]
+    f = rp.FindingRow("modified", "Heading", "Cat", "partial", "medium", "Summary.", "", [], ch)
+    data = rp.ReportData("Co (T)", "2025", "2026", "a", "b", "m", {"unchanged": 0, "modified": 1, "new": 0, "removed": 0}, [f])
+    md = rp.render_markdown(data)
+    assert "**added**, confirmed: New AI paragraph." in md
+    assert "**removed**, NOT CONFIRMED (still in the new risk)" in md
+    page = rp.render_html(data)
+    assert "<strong>added</strong>, <span class=ok>confirmed</span>: New AI paragraph." in page
+    assert "Dropped &lt;b&gt;x&lt;/b&gt;." in page and "<b>x</b>" not in page  # model text is escaped

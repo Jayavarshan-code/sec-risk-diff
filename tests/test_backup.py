@@ -5,7 +5,7 @@ from datetime import datetime
 import psycopg
 import pytest
 
-from sec_risk_diff import backup
+from sec_risk_diff import backup, db
 
 
 def _container_up():
@@ -58,6 +58,6 @@ def test_backup_then_restore_into_a_scratch_database_reproduces_the_data(conn, p
         info["dbname"] = scratch
         with psycopg.connect(psycopg.conninfo.make_conninfo(**info)) as other:
             assert other.execute("SELECT name FROM companies WHERE cik = '99'").fetchone() == ("Backup Test Co",)
-            assert other.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 1
+            assert other.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == len(list(db.MIGRATIONS_DIR.glob("*.sql")))
     finally:
         subprocess.run(["docker", "exec", backup.CONTAINER, "dropdb", "-U", backup.DB_USER, "--if-exists", scratch], capture_output=True)

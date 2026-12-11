@@ -77,8 +77,8 @@ def save_report(conn: psycopg.Connection, report: dict) -> tuple[int, bool]:
             if key not in alignment_id:
                 raise ReportImportError(f"finding for risks {key} matches no alignment; was the filing re-parsed since the analysis?")
             finding_id = conn.execute(
-                "INSERT INTO findings (alignment_id, status, summary, significance, error) VALUES (%s,%s,%s,%s,%s) RETURNING id",
-                (alignment_id[key], f["status"], f["summary"], f["significance"], f["error"]),
+                "INSERT INTO findings (alignment_id, status, summary, significance, error, changes) VALUES (%s,%s,%s,%s,%s,%s::jsonb) RETURNING id",
+                (alignment_id[key], f["status"], f["summary"], f["significance"], f["error"], json.dumps(f.get("changes", []))),
             ).fetchone()[0]
             for e in f["evidence"]:
                 conn.execute(

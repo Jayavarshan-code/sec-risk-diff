@@ -1,0 +1,98 @@
+{
+ "about": "Hand review of Microsoft FY2025 vs FY2026 risk changes, built from reading the program's candidate edits and the filing text (v6 run). must_mention phrases come from the new filing. One reviewer (the assistant), not independent; a different person should check it.",
+ "old": "0000950170-25-100235",
+ "new": "0001193125-26-323660",
+ "items": [
+  {
+   "new_index": 0,
+   "must_mention": [
+    "proprietary hardware"
+   ],
+   "note": "AI/hardware competition: company now develops proprietary hardware, infrastructure and AI models"
+  },
+  {
+   "new_index": 2,
+   "must_mention": [
+    "misused"
+   ],
+   "note": "new sentence: AI products may be misused by customers or malicious actors"
+  },
+  {
+   "new_index": 4,
+   "must_mention": [
+    "long-term"
+   ],
+   "note": "OpenAI described as a long-term strategic partnership (was: third phase announced)"
+  },
+  {
+   "new_index": 5,
+   "must_mention": [
+    "supply chain"
+   ],
+   "note": "new: malicious actors may exploit the supply chain"
+  },
+  {
+   "new_index": 7,
+   "must_mention": [
+    "scraping"
+   ],
+   "note": "new limitation: third parties scraping information or content"
+  },
+  {
+   "new_index": 8,
+   "must_mention": [
+    "children"
+   ],
+   "note": "new focus on risks to children, age assurance, parental controls"
+  },
+  {
+   "new_index": 10,
+   "must_mention": [
+    "Companion"
+   ],
+   "note": "new sentence: companion AI systems may cause over-reliance"
+  },
+  {
+   "new_index": 10,
+   "must_mention": [
+    "expect to continue"
+   ],
+   "note": "AI solutions: we have experienced and expect to continue to experience problems"
+  },
+  {
+   "new_index": 13,
+   "must_mention": [
+    "power, networking|power"
+   ],
+   "note": "new: cost or availability of power, networking supplies, servers, GPUs"
+  },
+  {
+   "new_index": 15,
+   "must_mention": [
+    "advanced AI models"
+   ],
+   "note": "new: governments may restrict access to advanced AI models across borders"
+  },
+  {
+   "new_index": 19,
+   "must_mention": [
+    "Unauthorized access"
+   ],
+   "note": "source-code risk reworded: unauthorized access or disclosure of source code or other IP may negatively impact future"
+  },
+  {
+   "new_index": 22,
+   "must_mention": [
+    "technology investment cycles"
+   ],
+   "note": "new drivers of economic uncertainty: technology investment cycles, interest rates, FX"
+  },
+  {
+   "new_index": 24,
+   "must_mention": [
+    "sanctions"
+   ],
+   "note": "new: disagreements among governments and sanctions toward third countries"
+  }
+ ]
+}

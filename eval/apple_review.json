@@ -1,0 +1,22 @@
+{
+  "about": "Hand review of the first Apple analysis (qwen3:4b, 2025 vs 2026 10-K). 'must_mention' phrases (a|b = either wording) come from the filing text itself: a good finding for that risk should quote or describe them. 'false_claims' are statements the first run made that the filing does not support. Keyed by the new risk's index. One reviewer, not independent.",
+  "old": "0000320193-25-000079",
+  "new": "0000320193-26-000026",
+  "items": [
+    {"new_index": 1, "verdict_before": "missed", "must_mention": ["refund"], "note": "tariff refunds may not be collectable if tariffs are rescinded"},
+    {"new_index": 11, "verdict_before": "missed", "must_mention": ["expected to continue"], "note": "'can' became 'have led and are expected to continue to'"},
+    {"new_index": 18, "verdict_before": "missed", "must_mention": ["limited or no notice"], "note": "governments can impose sudden restrictions"},
+    {"new_index": 20, "verdict_before": "missed", "must_mention": ["interoperab"], "note": "new Digital Markets Act interoperability obligations"},
+    {"new_index": 2, "verdict_before": "correct", "must_mention": ["artificial intelligence|AI"]},
+    {"new_index": 3, "verdict_before": "correct", "must_mention": ["artificial intelligence agents|AI agents"]},
+    {"new_index": 5, "verdict_before": "correct", "must_mention": ["compute capacity"]},
+    {"new_index": 6, "verdict_before": "wrong detail", "must_mention": ["deepfake"], "false_claims": ["removing generic references to operating system"]},
+    {"new_index": 9, "verdict_before": "correct", "must_mention": ["commission"]},
+    {"new_index": 13, "verdict_before": "correct", "must_mention": ["enterprise resource planning"]},
+    {"new_index": 14, "verdict_before": "wrong detail", "must_mention": ["artificial intelligence|AI"], "false_claims": ["specific examples of past incidents"]},
+    {"new_index": 15, "verdict_before": "wrong detail", "must_mention": ["artificial intelligence|AI"], "false_claims": ["shortened"]},
+    {"new_index": 17, "verdict_before": "wrong detail", "must_mention": ["novel claims"], "false_claims": ["insurance"]},
+    {"new_index": 21, "verdict_before": "correct", "must_mention": ["localization"]},
+    {"new_index": 22, "verdict_before": "correct", "must_mention": ["licensing arrangements"]}
+  ]
+}
