@@ -1,9 +1,12 @@
 import argparse
+import dataclasses
 import hashlib
 import json
 import sys
 import time
 from pathlib import Path
+
+import numpy as np
 
 from sec_risk_diff import config
 from sec_risk_diff.align import MATCH_MIN, UNCHANGED, UNCHANGED_MIN_RATIO, align as align_risks, summarize
@@ -11,7 +14,9 @@ from sec_risk_diff import backup as backups
 from sec_risk_diff import db as database
 from sec_risk_diff import load as loader
 from sec_risk_diff import ask as asking
-from sec_risk_diff import classify
+from sec_risk_diff import analysis_eval, chat as chatting, chat_store, classify
+from sec_risk_diff import answer_eval
+from sec_risk_diff import search as searching
 from sec_risk_diff import rag_eval, rag_index, retrieve
 from sec_risk_diff import report as reports
 from sec_risk_diff import results
@@ -281,6 +286,12 @@ def _rag_eval(args: argparse.Namespace) -> int:
                 vectors = dict(zip((q["id"] for q in questions), embedder.embed_queries([q["question"] for q in questions])))
                 run(f"{spec} / vector", lambda q: retrieve.vector_search(conn, vectors[q["id"]], recipe, k=10, ciks=[q["cik"]]))
                 run(f"{spec} / hybrid", lambda q: retrieve.hybrid_search(conn, q["question"], vectors[q["id"]], recipe, k=10, ciks=[q["cik"]]))
+                for lam in args.rerank_lams if spec == args.rerank_recipe else ():
+                    def reranked(q, lam=lam):
+                        pool = retrieve.vector_search(conn, vectors[q["id"]], recipe, k=30, ciks=[q["cik"]])
+                        found = searching.fetch_vectors(conn, [h.chunk_id for h in pool], recipe)
+                        return searching.mmr(pool, found, np.asarray(vectors[q["id"]], dtype=np.float32), 10, lam)
+                    run(f"{spec} / vector+mmr {lam}", reranked)
     except (ValueError, EmbeddingError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -291,6 +302,60 @@ def _rag_eval(args: argparse.Namespace) -> int:
     if args.show_misses:
         for label, m in rows:
             print(f"misses [{label}]: {', '.join(m.misses) or 'none'}")
+    return 0
+
+
+def _answer_eval(args: argparse.Namespace) -> int:
+    key = json.loads(Path(args.key).read_text(encoding="utf-8"))
+    cases = key["cases"]
+    if args.only:
+        cases = [c for c in cases if c["id"] in args.only]
+    embedder, header = rag_index.parse_recipe(args.recipe)
+    recipe = rag_index.recipe_name(embedder, header)
+    llm = make_llm(args)
+    try:
+        conn = database.connect()
+    except database.DatabaseNotConfigured as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    with conn:
+        searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank)
+
+        def new_session(ticker):
+            session = chatting.ChatSession(llm, lambda q, k: [], k=args.k, history_turns=args.history, ticker=ticker, searcher=searcher)
+            session.search = lambda question, k: searcher(question, k, session.ticker)
+            return session
+
+        try:
+            results = answer_eval.run_cases(cases, new_session, time.monotonic)
+        except EmbeddingError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    print(f"model {llm.name}, mode {args.mode}, k {args.k}, {len(cases)} cases from {args.key}\n")
+    print(answer_eval.format_results(results))
+    if args.out:
+        Path(args.out).write_text(json.dumps([dataclasses.asdict(r) for r in results], indent=1), encoding="utf-8")
+        print(f"\nwrote {args.out}")
+    return 0
+
+
+def _chunk_sweep(args: argparse.Namespace) -> int:
+    from sec_risk_diff import chunk_sweep
+
+    questions = json.loads(Path(args.questions).read_text(encoding="utf-8"))["questions"]
+    settings = [tuple(int(x) for x in s.split(":")) for s in args.settings]
+    embedder, header = rag_index.parse_recipe(args.recipe)
+    try:
+        with database.connect() as conn:
+            rows = chunk_sweep.sweep(conn, questions, embedder, settings, config.PROCESSED_DIR, header=header)
+    except (ValueError, EmbeddingError, FileNotFoundError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"{len(questions)} questions, recipe {args.recipe}; chunks are re-made in memory, the database is not changed\n")
+    print(f"{'max:overlap':>12} {'chunks':>7} {'hit@1':>6} {'hit@3':>6} {'hit@5':>6} {'recall@5':>9} {'MRR':>6}")
+    for r in rows:
+        m = r.metrics
+        print(f"{r.max_chars}:{r.overlap_chars:>4} {r.chunks:>7} {m.hit[1]:6.2f} {m.hit[3]:6.2f} {m.hit[5]:6.2f} {m.recall_at_5:9.2f} {m.mrr:6.2f}")
     return 0
 
 
@@ -345,8 +410,10 @@ def _ask(args: argparse.Namespace) -> int:
                 if not ciks:
                     print(f"error: no company with ticker {args.ticker} in the database", file=sys.stderr)
                     return 2
-            qv = embedder.embed_queries([args.question])[0]
-            hits = retrieve.vector_search(conn, qv, recipe, k=args.k, ciks=ciks)
+            searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank)
+            hits = searcher(args.question, args.k, args.ticker)
+            if searcher.last_scope:
+                print(f"(searched: {searcher.last_scope})")
         result = asking.answer_question(args.question, hits, llm)
     except EmbeddingError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -355,12 +422,87 @@ def _ask(args: argparse.Namespace) -> int:
     if result.error:
         print(f"error: {result.error}")
     for c in result.claims:
-        mark = f"verified, {c.accession} characters {c.start}-{c.end}" if c.verified else f"NOT VERIFIED ({c.reason})"
-        print(f"  - {c.text}\n    [{c.passage}] \"{c.quote[:160]}\" ({mark})")
+        mark = (f"verified, {c.accession} characters {c.start}-{c.end}" + (f"; {c.reason}" if c.reason not in ("", "ok") else "")
+                if c.verified else f"NOT VERIFIED ({c.reason})")
+        print(f"  - {c.text}\n    [{c.passage}] \"{asking.format_quote(c.quote)}\" ({mark})")
     print("sources:")
-    for i, h in enumerate(result.sources, start=1):
-        print(f"  [{i}] {h.ticker or h.cik} {h.report_date}  {h.heading[:110]}")
+    print("\n".join(asking.format_sources(result.sources)))
     return 0 if result.status in (asking.ANSWERED, asking.REFUSED) else 1
+
+
+def _chat(args: argparse.Namespace) -> int:
+    embedder, header = rag_index.parse_recipe(args.recipe)
+    recipe = rag_index.recipe_name(embedder, header)
+    llm = make_llm(args)
+    try:
+        conn = database.connect()
+    except database.DatabaseNotConfigured as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    with conn:
+        def ciks_for(ticker):
+            return [r[0] for r in conn.execute("SELECT cik FROM companies WHERE upper(ticker) = upper(%s)", (ticker,))]
+
+        def resolve(ticker: str) -> bool:
+            found = bool(ciks_for(ticker))
+            conn.commit()  # a read opens a transaction; do not sit in it while waiting for the user
+            return found
+
+        searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank)
+        session = chatting.ChatSession(llm, lambda q, k: [], k=args.k, history_turns=args.history, ticker=args.ticker,
+                                       searcher=searcher)
+        session.search = lambda question, k: searcher(question, k, session.ticker)
+        if args.ticker and not resolve(args.ticker):
+            print(f"error: no company with ticker {args.ticker} in the database", file=sys.stderr)
+            return 2
+        save = None
+        if not args.no_save:
+            conversation_id = chat_store.start_conversation(conn, llm.name, args.ticker)
+            save = lambda index, turn: chat_store.save_turn(conn, conversation_id, index, turn)
+            print(f"(saving this conversation as number {conversation_id}; use --no-save to turn that off)")
+        return chatting.run_chat(session, save=save, resolve_ticker=resolve)
+
+
+def _analysis_eval(args: argparse.Namespace) -> int:
+    key = json.loads(Path(args.key).read_text(encoding="utf-8"))
+    report = json.loads(Path(args.report).read_text(encoding="utf-8"))
+    path = next(iter(sorted(config.PROCESSED_DIR.glob(f"*/{key['new']}/full.txt"))), None)
+    if path is None:
+        print(f"error: filing {key['new']} is not processed", file=sys.stderr)
+        return 2
+    try:
+        result = analysis_eval.evaluate_analysis(report, key, path.read_text(encoding="utf-8"))
+    except analysis_eval.ReviewKeyError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"{args.report} (model {report.get('model')}), scored against {args.key}")
+    print(analysis_eval.format_result(result))
+    return 0
+
+
+def _candidate_eval(args: argparse.Namespace) -> int:
+    from sec_risk_diff.analyze import build_candidates
+
+    key = json.loads(Path(args.key).read_text(encoding="utf-8"))
+    old_dir = next(iter(sorted(config.PROCESSED_DIR.glob(f"*/{key['old']}"))), None)
+    new_dir = next(iter(sorted(config.PROCESSED_DIR.glob(f"*/{key['new']}"))), None)
+    old, new = _load_risks(key["old"]), _load_risks(key["new"])
+    if old is None or new is None:
+        return 2
+    old_text = (old_dir / "full.txt").read_text(encoding="utf-8")
+    new_text = (new_dir / "full.txt").read_text(encoding="utf-8")
+    by_new = {}
+    for m in align_risks(old, new):
+        if m.label != UNCHANGED and m.new is not None:
+            by_new[m.new.index] = build_candidates(
+                m, old_text[m.old.start:m.old.end] if m.old else "", new_text[m.new.start:m.new.end])
+    try:
+        result = analysis_eval.candidate_ranks(key, by_new, new_text)
+    except analysis_eval.ReviewKeyError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(analysis_eval.format_ranks(result))
+    return 0
 
 
 def _classify_eval(args: argparse.Namespace) -> int:
@@ -577,6 +719,27 @@ def main(argv: list[str] | None = None) -> int:
     rage.add_argument("--questions", default="eval/rag_questions.json")
     rage.add_argument("--recipes", nargs="+", default=["hash", "hash+header", "nomic", "nomic+header", "nomic+prefix", "nomic+prefix+header"])
     rage.add_argument("--show-misses", action="store_true")
+    ans = sub.add_parser("answer-eval", help="run a question set through the full pipeline and score the answers")
+    ans.add_argument("--key", default="eval/answer_questions.json")
+    ans.add_argument("--only", nargs="*", help="run only these case ids")
+    ans.add_argument("--model", default="qwen3:8b")
+    ans.add_argument("--num-ctx", type=int, default=16384)
+    ans.add_argument("-k", type=int, default=4)
+    ans.add_argument("--history", type=int, default=3)
+    ans.add_argument("--recipe", default="nomic+prefix+header")
+    ans.add_argument("--mode", choices=searching.MODES, default="vector")
+    ans.add_argument("--filing", default="all")
+    ans.add_argument("--rerank", action="store_true")
+    ans.add_argument("--out", help="write per-case results as JSON")
+    ans.set_defaults(func=_answer_eval)
+    sweep = sub.add_parser("chunk-sweep", help="score retrieval at several chunk sizes without touching the database")
+    sweep.add_argument("--questions", default="eval/rag_questions.json")
+    sweep.add_argument("--recipe", default="nomic+prefix+header")
+    sweep.add_argument("--settings", nargs="+", default=["800:100", "1200:150", "1800:200", "2400:200", "4000:200"],
+                       help="max_chars:overlap_chars pairs")
+    sweep.set_defaults(func=_chunk_sweep)
+    rage.add_argument("--rerank-recipe", default="nomic+prefix+header", help="recipe to also score with reranking")
+    rage.add_argument("--rerank-lams", nargs="*", type=float, default=[0.9, 0.7, 0.5], help="MMR relevance weights to try")
     rage.set_defaults(func=_rag_eval)
 
     imp = sub.add_parser("import-report", help="store an analyze report (JSON) in Postgres")
@@ -596,8 +759,30 @@ def main(argv: list[str] | None = None) -> int:
     askp.add_argument("--model", default="qwen3:8b")
     askp.add_argument("--num-ctx", type=int, default=16384, help="model context window; smaller is faster")
     askp.add_argument("--recipe", default="nomic+prefix+header")
+    askp.add_argument("--mode", choices=searching.MODES, default="vector", help="vector (default; best on our questions), keyword, or hybrid")
+    askp.add_argument("--filing", default="all", help="all, latest, previous, or a year such as 2025 (default: all, or what the question says)")
+    askp.add_argument("--rerank", action="store_true", help="drop near-duplicate passages (off by default; did not help in our tests)")
     askp.set_defaults(func=_ask)
 
+    ae = sub.add_parser("analysis-eval", help="score an analyze report against a hand review (quotes, claims, key changes)")
+    ae.add_argument("report", help="findings JSON written by analyze")
+    ae.add_argument("--key", default="eval/apple_review.json")
+    ae.set_defaults(func=_analysis_eval)
+    chat_cmd = sub.add_parser("chat", help="ask questions in a conversation; follow-ups work and every quote is checked")
+    chat_cmd.add_argument("--ticker", help="start limited to one company (change with /ticker)")
+    chat_cmd.add_argument("--model", default="qwen3:4b")
+    chat_cmd.add_argument("--num-ctx", type=int, default=8192, help="model context window; the passages need about 4000 tokens")
+    chat_cmd.add_argument("-k", type=int, default=4, help="passages to give the model")
+    chat_cmd.add_argument("--history", type=int, default=3, help="earlier turns used to understand a follow-up (0 turns it off)")
+    chat_cmd.add_argument("--recipe", default="nomic+prefix+header")
+    chat_cmd.add_argument("--mode", choices=searching.MODES, default="vector", help="vector (default; best on our questions), keyword, or hybrid")
+    chat_cmd.add_argument("--filing", default="all", help="all, latest, previous, or a year such as 2025 (default: all, or what the question says)")
+    chat_cmd.add_argument("--rerank", action="store_true", help="drop near-duplicate passages (off by default; did not help in our tests)")
+    chat_cmd.add_argument("--no-save", action="store_true", help="do not save the conversation in the database")
+    chat_cmd.set_defaults(func=_chat)
+    cev = sub.add_parser("candidate-eval", help="rank of each reviewed key change among the candidates shown to the model (no model needed)")
+    cev.add_argument("--key", default="eval/apple_review.json")
+    cev.set_defaults(func=_candidate_eval)
     ce = sub.add_parser("classify-eval", help="compare the fixed 98% rule with our own model, leave-one-company-out")
     ce.add_argument("--keys", default="eval", help="folder of answer keys")
     ce.add_argument("--high-only", action="store_true", help="use only high-confidence key entries")
