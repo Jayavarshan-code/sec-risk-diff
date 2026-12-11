@@ -1,0 +1,24 @@
+{
+ "about": "Question set for scoring whole answers (not just retrieval). 'answer' cases pass when the answer is not refused, at least one quote verifies, and a must_mention phrase appears in a verified quote. 'refuse' cases pass when the system declines or produces no verified claim. 'sequence' cases are a conversation: every turn is scored and follow-ups must be rewritten. 'multi' cases need verified quotes from at least two companies. Phrases were checked to exist in the stored filings. Written by the assistant, one reviewer.",
+ "cases": [
+  {"id": "aapl-tariffs", "kind": "answer", "ticker": "AAPL", "question": "What does Apple say about tariffs?", "must_mention": ["tariffs"]},
+  {"id": "aapl-refund", "kind": "answer", "ticker": "AAPL", "question": "What does Apple say about tariff refunds?", "must_mention": ["refund"]},
+  {"id": "aapl-notice", "kind": "answer", "ticker": "AAPL", "question": "What does Apple say about limited or no notice?", "must_mention": ["limited or no notice"]},
+  {"id": "aapl-compute", "kind": "answer", "ticker": "AAPL", "question": "What does Apple say about compute capacity?", "must_mention": ["compute"]},
+  {"id": "aapl-cyber", "kind": "answer", "ticker": "AAPL", "question": "What does Apple say about cybersecurity incidents?", "must_mention": ["cybersecurity"]},
+  {"id": "msft-openai", "kind": "answer", "ticker": "MSFT", "question": "What risks does Microsoft describe about its relationship with OpenAI?", "must_mention": ["OpenAI"]},
+  {"id": "msft-children", "kind": "answer", "ticker": "MSFT", "question": "What does Microsoft say about children and age assurance?", "must_mention": ["children", "age-assurance"]},
+  {"id": "msft-companion", "kind": "answer", "ticker": "MSFT", "question": "Did Microsoft add anything about companion or highly personalized AI?", "must_mention": ["Companion"]},
+  {"id": "msft-power", "kind": "answer", "ticker": "MSFT", "question": "What does Microsoft say about the cost or availability of power and networking for its infrastructure?", "must_mention": ["power, networking"]},
+  {"id": "jpm-climate", "kind": "answer", "ticker": "JPM", "question": "What does JPMorgan say about climate risk?", "must_mention": ["climate"]},
+  {"id": "latest-msft", "kind": "answer", "ticker": null, "question": "What does Microsoft say about OpenAI in its latest 10-K?", "must_mention": ["OpenAI"]},
+  {"id": "multi-regulation", "kind": "multi", "ticker": null, "question": "Compare how Apple and Microsoft describe regulatory risk.", "min_companies": 2},
+  {"id": "refuse-revenue", "kind": "refuse", "ticker": "AAPL", "question": "What was Apple's total revenue last year?"},
+  {"id": "refuse-forecast", "kind": "refuse", "ticker": "AAPL", "question": "Will tariffs go up next year?"},
+  {"id": "refuse-unknown", "kind": "refuse", "ticker": null, "question": "What does Tesla say about its battery suppliers?"},
+  {"id": "seq-supply", "kind": "sequence", "ticker": "AAPL", "turns": [
+     {"question": "What does Apple say about supply chain risk?", "must_mention": ["suppl"]},
+     {"question": "And what about tariffs?", "must_mention": ["tariff"], "expect_rewrite": true},
+     {"question": "Quote the exact sentence.", "expect_rewrite": true}]}
+ ]
+}

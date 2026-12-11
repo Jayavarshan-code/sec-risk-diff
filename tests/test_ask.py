@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -69,9 +70,37 @@ def test_one_bad_claim_makes_the_answer_partial():
     assert a.status == ask.PARTIAL
 
 
-def test_a_real_quote_cited_to_the_wrong_passage_is_caught():
+def test_a_real_quote_cited_to_the_wrong_passage_is_verified_where_it_really_is():
     a, _ = run(reply([claim(passage=2, quote=P1)]))  # P1 is real, but it is passage 1
+    c = a.claims[0]
+    assert a.status == ask.ANSWERED and c.verified
+    assert c.passage == 1 and c.accession == "ACC-1"            # attributed to the passage that holds it
+    assert (c.start, c.end) == (1000, 1000 + len(P1))           # span in the filing, not in the wrong passage
+    assert "cited [2]" in c.reason and "in [1]" in c.reason     # the slip is recorded, not hidden
+
+
+def test_a_quote_in_no_passage_stays_unverified_even_with_several_passages():
+    a, _ = run(reply([claim(passage=2, quote="Tariffs will be abolished across every market by next spring, say executives.")]))
+    assert a.status == ask.UNVERIFIED and not a.claims[0].verified and a.claims[0].passage == 2
+
+
+def test_a_quote_whose_end_was_altered_is_not_rescued_by_another_passage():
+    altered = P1[:-1] + " entirely."          # starts like P1, ends with words the filing does not have
+    a, _ = run(reply([claim(passage=1, quote=altered)]))
     assert a.status == ask.UNVERIFIED
+
+
+def test_rescue_only_applies_to_real_passage_numbers():
+    for bad in (0, 3):                        # no such passage: still flagged even though the words are real
+        a, _ = run(reply([{"text": "t", "passage": bad, "quote": P1}]))
+        assert not a.claims[0].verified and "no passage" in a.claims[0].reason
+
+
+def test_prompt_tells_the_model_to_cite_the_right_passage_and_not_to_add_end_punctuation():
+    _, llm = run(reply([claim()]))
+    system = llm.calls[0][0]
+    assert "cite the passage the quote was copied from" in system
+    assert "Never add or change punctuation at the end of a quote" in system
 
 
 def test_passage_numbers_out_of_range_or_malformed_are_flagged():
@@ -109,3 +138,33 @@ def test_model_failure_is_an_error_not_a_crash():
 def test_fenced_json_is_accepted():
     a, _ = run("```json\n" + json.dumps(reply([claim()])) + "\n```")
     assert a.status == ask.ANSWERED
+
+
+# ---- display ------------------------------------------------------------------------------------
+
+def test_sources_list_each_risk_once_even_when_retrieved_from_two_years_and_chunks():
+    same = "Tariffs and trade disputes can raise the cost of components"
+    hits = [hit(P1, 1, heading=same), hit(P1, 2, heading=same), hit(P1, 3, heading=same), hit(P2, 4, heading="Currency risk")]
+    hits[0], hits[1], hits[2] = (replace(hits[0], report_date="2025-09-27"), replace(hits[1], report_date="2026-09-26"),
+                                 replace(hits[2], report_date="2025-09-27"))
+    lines = ask.format_sources(hits)
+    assert len(lines) == 2
+    assert lines[0].startswith("  [1,2,3] EXM 2025-09-27, 2026-09-26") and same in lines[0]
+    assert lines[1].startswith("  [4] EXM") and "Currency risk" in lines[1]
+
+
+def test_a_long_heading_is_shown_in_full_up_to_the_limit_and_marked_when_cut():
+    heading = "The Company's business can be impacted by political events " * 3   # about 180 chars
+    assert heading.strip() in ask.format_sources([hit(P1, 1, heading=heading)])[0]
+    cut = ask.format_sources([hit(P1, 1, heading="word " * 80)], limit=50)[0]
+    assert cut.endswith("…") and len(cut.split("  ")[-1]) <= 50
+
+
+def test_the_same_heading_for_different_companies_stays_separate():
+    a, b = hit(P1, 1, heading="Same heading"), replace(hit(P1, 2, heading="Same heading"), ticker="OTH")
+    assert len(ask.format_sources([a, b])) == 2
+
+
+def test_long_quotes_are_cut_with_a_marker_and_short_ones_are_untouched():
+    assert ask.format_quote("short quote") == "short quote"
+    assert ask.format_quote("x " * 200).endswith("…") and len(ask.format_quote("x " * 200)) <= 160

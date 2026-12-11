@@ -112,3 +112,10 @@ def test_save_and_load_round_trip(tmp_path):
     assert loaded.embedder_name == "test" and len(loaded) == 3
     assert [h.id for h in loaded.search([1, 0], k=3)] == ["a", "c", "b"]
     assert VectorIndex.exists(tmp_path / "idx") and not VectorIndex.exists(tmp_path / "nope")
+
+
+def test_embedder_follows_ollama_base_url_so_a_remote_gpu_does_the_embedding(monkeypatch):
+    from sec_risk_diff.embed import OllamaEmbedder
+    monkeypatch.setenv("OLLAMA_BASE_URL", "https://example-tunnel.trycloudflare.com/")
+    assert OllamaEmbedder().base_url == "https://example-tunnel.trycloudflare.com"
+    assert OllamaEmbedder(base_url="http://other:1").base_url == "http://other:1"  # explicit still wins

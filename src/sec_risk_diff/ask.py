@@ -22,6 +22,8 @@ from .llm import LLM, LLMError
 from .retrieve import Hit
 from .verify import verify_quote
 
+NOT_FOUND = "quote not found in the risk text"
+
 ANSWERED = "answered"
 PARTIAL = "partial"
 UNVERIFIED = "unverified"
@@ -39,7 +41,33 @@ Rules:
 - Use only the passages. If they do not contain the answer, set "answerable" to false, leave "claims" empty, and say so in "answer".
 - Every claim needs a quote copied exactly, character for character, from the passage you name. Never paraphrase a quote, never use "...", never join two passages.
 - Each quote should be a complete clause or sentence of at least 8 words.
+- Check the passage number: cite the passage the quote was copied from, not another one.
+- Never add or change punctuation at the end of a quote. If the sentence continues, stop the quote at a word in the middle of it; do not close it with a full stop of your own.
 - Do not add facts that are not in the passages."""
+
+
+def _clip(text: str, limit: int) -> str:
+    """Shorten for display, and say so: a cut-off line without a marker looks like a bug."""
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def format_quote(quote: str, limit: int = 160) -> str:
+    return _clip(quote, limit)
+
+
+def format_sources(hits, limit: int = 200) -> list[str]:
+    """One line per distinct risk. A risk that was retrieved from two years, or in two chunks, is
+    listed once with all its passage numbers and dates instead of as several identical lines."""
+    groups: dict[tuple, list] = {}
+    for number, h in enumerate(hits, start=1):
+        groups.setdefault((h.ticker or h.cik, " ".join(h.heading.split())), []).append((number, h.report_date))
+    lines = []
+    for (who, heading), items in groups.items():
+        numbers = ",".join(str(n) for n, _ in items)
+        years = ", ".join(sorted({str(d) for _, d in items if d}))
+        lines.append(f"  [{numbers}] {who} {years}  {_clip(heading, limit)}")
+    return lines
 
 
 @dataclass
@@ -112,9 +140,21 @@ def answer_question(question: str, hits: list[Hit], llm: LLM) -> Answer:
             continue
         hit = hits[passage - 1]
         check = verify_quote(quote, hit.text, 0, len(hit.text))
+        note = check.reason
+        if not check.verified and check.reason == NOT_FOUND:
+            # A slip in the passage number is not an invented quote: if the exact words sit in
+            # another passage we were given, verify them there and say the model mis-cited.
+            for number, other in enumerate(hits, start=1):
+                if number == passage:
+                    continue
+                again = verify_quote(quote, other.text, 0, len(other.text))
+                if again.verified:
+                    hit, check, note = other, again, f"cited [{passage}] but the quote is in [{number}]"
+                    passage = number
+                    break
         start = hit.start + check.start if check.verified else None
         end = hit.start + check.end if check.verified else None
-        claims.append(Claim(text, passage, quote, check.verified, start, end, hit.accession, check.reason))
+        claims.append(Claim(text, passage, quote, check.verified, start, end, hit.accession, note))
 
     ok = sum(c.verified for c in claims)
     status = ANSWERED if claims and ok == len(claims) else PARTIAL if ok else UNVERIFIED

@@ -1,0 +1,66 @@
+# RAG quality: what we measured and what we chose
+
+Retrieval is scored on 30 questions (`eval/rag_questions.json`) with known gold risks, using
+`rag-eval`, `chunk-sweep` and `answer-eval`. The question set was written by one reviewer.
+
+## What the pipeline does
+
+1. **Chunk** by whole risk (max 2400 characters, 200 overlap for long risks). Every chunk is an exact slice of the filing with offsets.
+2. **Embed** with `nomic-embed-text` (768 dimensions) in pgvector. Recipe `nomic+prefix+header`: task prefixes plus a context header (company, period, category, risk heading) that is embedded but never stored as evidence.
+3. **Search** in one of three modes. Vector is the default.
+4. **Answer** with a model that must give an exact quote per claim; code verifies each quote against the passage it cites. If the quote is not there but sits word for word in another retrieved passage, it is verified there and the slip is shown ("cited [1] but the quote is in [3]"). Altered quotes stay unverified.
+
+## Search mode (`rag-eval`, hit@k = right risk in the top k)
+
+| Setup | hit@1 | hit@3 | recall@5 | MRR |
+|---|---|---|---|---|
+| keyword only | 0.80 | 0.83 | 0.83 | 0.83 |
+| hash embedder, vector | 0.60 | 0.67 | 0.69 | 0.68 |
+| hash embedder, hybrid | 0.73 | 0.87 | 0.79 | 0.81 |
+| nomic+prefix+header, **vector** | **0.97** | **1.00** | 0.98 | **0.98** |
+| nomic+prefix+header, hybrid (RRF) | 0.93 | 0.97 | 0.98 | 0.95 |
+
+**Decision:** vector is the default. Hybrid helps a weak embedder a lot but does not beat nomic vector search here; the 0.93 against 0.97 is one question out of 30, so it is noise, not a proven loss. Hybrid stays available (`--mode hybrid`) for questions that hinge on an exact term. We have not measured such questions separately.
+
+## Reranking (maximal marginal relevance, 30 candidates down to 10)
+
+| lambda | hit@1 | recall@5 | MRR |
+|---|---|---|---|
+| none | 0.97 | 0.98 | 0.98 |
+| 0.9 | 0.97 | 0.97 | 0.98 |
+| 0.7 | 0.97 | 0.97 | 0.98 |
+| 0.5 | 0.97 | **0.79** | 0.98 |
+
+**Decision:** off by default. It never improved a score, and at lambda 0.5 it drops the same risk's other-year copy, which is exactly what a year-over-year question needs.
+
+## Chunk size (`chunk-sweep`, rebuilt in memory, database untouched)
+
+| max:overlap | chunks | hit@1 | hit@3 | recall@5 | MRR |
+|---|---|---|---|---|---|
+| 800:100 | 887 | 0.97 | 0.97 | 0.91 | 0.97 |
+| 1200:150 | 601 | 0.97 | 0.97 | 0.92 | 0.97 |
+| 1800:200 | 422 | 0.97 | 0.97 | 0.96 | 0.97 |
+| **2400:200** (current) | 319 | 0.97 | 1.00 | 0.98 | 0.98 |
+| 4000:200 | 235 | 0.97 | 1.00 | 1.00 | 0.98 |
+
+**Decision:** keep 2400. Top-1 is the same everywhere. Larger chunks recall more, but 4000 makes the model prompt longer. Caveat: recall@5 counts chunks, so several small chunks of one risk fill the top five and lower the score by construction; this table does not measure answer quality at small sizes.
+
+## How many passages (`-k`)
+
+hit@3 is 1.00 with the current setup, so retrieval needs only about three passages. The default `-k 4` gives the model one spare. Whether a larger k improves answers is not measured; `answer-eval -k 6` can test it.
+
+## Filing and company choice
+
+- The question's own words choose the filing: "latest" or "most recent" picks each company's newest, "last year" or "previous" the one before, a single year picks that year. Mentioning both periods (a comparison) means no filter. `--filing` overrides the words.
+- A question naming two or three companies gets passages from each in turn, so one company cannot crowd out the others. An explicit `--ticker` overrides names in the question.
+- Only companies with a ticker and name in the database can be recognised by name (three of the eight have them).
+
+## Latency (one question on a Colab T4 with `qwen3:8b`, warm)
+
+About 9 s: tunnel round trip 1.9 s, question embedding 0.6 s, pgvector search 0.06 s, model answer 6.1 s (about 4,000 prompt tokens in, 225 out). The first call after a Colab restart took about 65 s because the model had to load. Chunk size is not the bottleneck; the model's output is.
+
+## What is not measured yet
+
+- `answer-eval` (16 cases: factual, multi-company, should-decline, and one follow-up conversation) is built and tested but has not been run against a real model yet.
+- Whether answers are good summaries, not just verified quotes. Only a person can judge that.
+- Hybrid search on exact-term questions; chunk size effects on answer quality; keyword-only fallback when embeddings are down.

@@ -15,6 +15,8 @@ from typing import Protocol
 
 import httpx
 
+from sec_risk_diff import config
+
 _WORD = re.compile(r"[a-z0-9]+")
 
 
@@ -60,7 +62,7 @@ class OllamaEmbedder:
     never be compared."""
 
     def __init__(
-        self, model: str = "nomic-embed-text", base_url: str = "http://localhost:11434", *,
+        self, model: str = "nomic-embed-text", base_url: str | None = None, *,
         document_prefix: str = "", query_prefix: str = "",
         batch_size: int = 32, timeout: float = 120.0, transport: httpx.BaseTransport | None = None,
     ):
@@ -68,7 +70,7 @@ class OllamaEmbedder:
         self.document_prefix = document_prefix
         self.query_prefix = query_prefix
         self.name = f"ollama:{model}" + ("+prefix" if document_prefix or query_prefix else "")
-        self.base_url = base_url.rstrip("/")
+        self.base_url = (base_url or config.ollama_base_url()).rstrip("/")  # OLLAMA_BASE_URL sends it to a remote GPU
         self.batch_size = batch_size
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
