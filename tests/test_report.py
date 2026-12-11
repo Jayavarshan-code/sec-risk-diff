@@ -39,7 +39,7 @@ def test_markdown_shows_counts_note_spans_and_flags_unverified_quotes():
     assert "summaries and significance ratings are written by the model" in md.lower()
     assert "ACC-NEW characters 10-60" in md and "verified" in md
     assert "~~An invented sentence that is not in the filing.~~" in md and "NOT VERIFIED (quote not found in the risk text)" in md
-    assert "## Needs review" in md and "5 risks were at least 98% identical" in md and "short deletion can slip" in md
+    assert "## Needs review" in md and "5 risks were at least 98.5% identical" in md and "short deletion can slip" in md
 
 
 def test_html_escapes_everything_that_came_from_a_filing_or_a_model():

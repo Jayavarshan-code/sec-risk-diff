@@ -31,7 +31,10 @@ from typing import Callable, Sequence
 from .segment import Risk
 
 MATCH_MIN = 0.35
-UNCHANGED_MIN_RATIO = 0.98
+# Chosen from a sweep over the 91 hand-labelled pairs (Apple, Microsoft, JPMorgan): 0.98 got 84 right,
+# 0.985 got 87 (and 86 when each company was held out in turn). Only 14 of the 91 are "unchanged", so
+# treat it as a small improvement, not a tuned constant. A single added word in a long risk still slips under it.
+UNCHANGED_MIN_RATIO = 0.985
 
 _QUOTES = str.maketrans(
     {

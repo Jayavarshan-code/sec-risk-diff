@@ -22,7 +22,7 @@ from sec_risk_diff.store import Manifest
 
 # 2: page footers/headers and the document <title> are stripped from the canonical text
 # 3: Item 1A is also split into individual risks (risks.json)
-PARSER_VERSION = "3"
+PARSER_VERSION = "4"
 
 
 def _sha256(data: bytes) -> str:

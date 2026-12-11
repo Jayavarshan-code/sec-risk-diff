@@ -45,6 +45,14 @@ HEADING_RATIO = 0.9  # share of a line's characters that must be styled to call 
 MAX_HEADING_CHARS = 600  # a fully bold paragraph is emphasis, not a heading
 MAX_LABEL_CHARS = 150  # categories and sub-headings are short phrases
 MIN_INLINE_HEADING_CHARS = 30  # a bold lead-in this long (and a sentence) is a heading, not a run-in label
+# When most of a filing's risk headings are bold lead-ins inside paragraphs (ExxonMobil), short ones
+# such as "Cybersecurity." or "Competition." are risks too, so the floor drops for that filing only.
+SHORT_INLINE_HEADING_CHARS = 10
+# Relaxed lead-in headings, tried only when the normal rules find few risks: Chevron's bold lead-in has no
+# closing punctuation ("...changing commodity prices Chevron is primarily..."), IBM's ends with a colon.
+RELAXED_MIN_CHARS = 40
+FEW_RISKS = 8
+INLINE_MAJORITY = 2 / 3
 MIN_WRAPPED_FRAGMENT_CHARS = 80  # sentence mode merges a heading's two lines only if the first is this long
 MIN_SENTENCE_HEADINGS = 3  # fewer than this and sentence mode has too little evidence
 RUNNING_HEADER_REPEATS = 3  # an identical label this many times is page furniture
@@ -103,6 +111,7 @@ class _Unit:
     end: int
     signature: str = ""
     inline: bool = False  # a heading carved from the opening of a body paragraph
+    relaxed: bool = False  # accepted as a heading although it does not end like a sentence
     role: str = "body"  # risk | category | label | dropped | body
 
 
@@ -113,7 +122,11 @@ def _is_caps_label(text: str) -> bool:
     return letters >= 4 and text.isupper() and len(text) <= MAX_LABEL_CHARS and not _is_sentence(text)
 
 
-def _units(section: list[Line]) -> list[_Unit]:
+def _heading_like(unit: _Unit) -> bool:
+    return unit.relaxed or _is_sentence(unit.text)
+
+
+def _units(section: list[Line], min_inline: int = MIN_INLINE_HEADING_CHARS, relaxed: bool = False) -> list[_Unit]:
     units: list[_Unit] = []
     for line in section:
         signature = _line_signature(line)
@@ -145,12 +158,15 @@ def _units(section: list[Line]) -> list[_Unit]:
         if tail[:1] in _SENTENCE_END and not _is_sentence(prefix):
             prefix, tail = prefix + tail[0], tail[1:]
         remainder = tail.lstrip()
+        sentence = _is_sentence(prefix)
+        loose = relaxed and not sentence and len(prefix) >= RELAXED_MIN_CHARS and (
+            prefix.rstrip().endswith(":") or remainder[:1].isupper())
         if (
-            line.lead_flags and MIN_INLINE_HEADING_CHARS <= len(prefix) <= MAX_HEADING_CHARS
-            and len(remainder) >= 20 and _is_sentence(prefix)
+            line.lead_flags and min_inline <= len(prefix) <= MAX_HEADING_CHARS
+            and len(remainder) >= 20 and (sentence or loose)
         ):
             units.append(_Unit("styled", prefix, line.start, line.start + len(prefix),
-                               _signature(bool(line.lead_flags & 1), bool(line.lead_flags & 2)), inline=True))
+                               _signature(bool(line.lead_flags & 1), bool(line.lead_flags & 2)), inline=True, relaxed=not sentence))
             units.append(_Unit("body", remainder, line.end - len(remainder), line.end))
         else:
             units.append(_Unit("body", line.text, line.start, line.end))
@@ -158,20 +174,20 @@ def _units(section: list[Line]) -> list[_Unit]:
 
 
 def _risk_signature(units: list[_Unit]) -> str | None:
-    counts = Counter(u.signature for u in units if u.kind == "styled" and u.signature != "caps" and _is_sentence(u.text))
+    counts = Counter(u.signature for u in units if u.kind == "styled" and u.signature != "caps" and _heading_like(u))
     if not counts:
         return None
     signature, count = counts.most_common(1)[0]
     return signature if count >= MIN_SENTENCE_HEADINGS else None
 
 
-def _segment_by_sentences(units: list[_Unit], risk_signature: str) -> Segmentation:
+def _segment_by_sentences(units: list[_Unit], risk_signature: str, promote_leading_labels: bool = False) -> Segmentation:
     for unit in units:
         if unit.kind != "styled":
             continue
-        if unit.signature == risk_signature and _is_sentence(unit.text):
+        if unit.signature == risk_signature and _heading_like(unit):
             unit.role = "risk"
-        elif len(unit.text) <= MAX_LABEL_CHARS and not _is_sentence(unit.text):
+        elif len(unit.text) <= MAX_LABEL_CHARS and not _heading_like(unit):
             unit.role = "label"
         # Anything else that is styled stays "body": a long line is emphasis,
         # and a full sentence in some other style is a remark, not a label.
@@ -196,6 +212,12 @@ def _segment_by_sentences(units: list[_Unit], risk_signature: str) -> Segmentati
             following += 1
         if following < len(units) and units[following].role == "risk":
             unit.role = "category"
+        elif promote_leading_labels and not any(u.role == "risk" for u in units[:position]):
+            # "Supply and Demand" opening the section with its own paragraph, before any risk, is a risk
+            # with that title; left as a label its text would fall into the preamble and be lost. After
+            # the first risk a label is a sub-heading of the open risk (Microsoft's "Competition in the
+            # technology sector"), so it stays part of that risk.
+            unit.role = "risk"
 
     notes: list[str] = []
     preamble: list[str] = []
@@ -334,6 +356,22 @@ def _segment_structurally(section: list[Line]) -> Segmentation:
 # -- entry point --------------------------------------------------------------------------
 
 
+def _relaxed_if_better(section: list[Line], standard: Segmentation) -> Segmentation:
+    """When the normal rules find few risks, retry accepting bold lead-ins that end in a colon or have no
+    closing punctuation; keep that result only if it finds more risks."""
+    if len(standard.risks) >= FEW_RISKS:
+        return standard
+    units = _units(section, relaxed=True)
+    signature = _risk_signature(units)
+    if signature is None:
+        return standard
+    relaxed = _segment_by_sentences(units, signature)
+    if len(relaxed.risks) > len(standard.risks):
+        relaxed.notes.append("risk headings are bold lead-ins without closing punctuation (accepted by the relaxed rule)")
+        return relaxed
+    return standard
+
+
 def segment_item_1a(lines: list[Line], item1a: Item1A) -> Segmentation:
     section = [line for line in lines if line.start >= item1a.start and line.end <= item1a.end]
     if section and _TITLE.match(section[0].text):
@@ -341,6 +379,10 @@ def segment_item_1a(lines: list[Line], item1a: Item1A) -> Segmentation:
 
     units = _units(section)
     risk_signature = _risk_signature(units)
-    if risk_signature is not None:
-        return _segment_by_sentences(units, risk_signature)
-    return _segment_structurally(section)
+    if risk_signature is None:
+        return _relaxed_if_better(section, _segment_structurally(section))
+    headings = [u for u in units if u.kind == "styled" and u.signature == risk_signature and _heading_like(u)]
+    if headings and sum(u.inline for u in headings) / len(headings) >= INLINE_MAJORITY:
+        wider = _units(section, SHORT_INLINE_HEADING_CHARS)
+        return _relaxed_if_better(section, _segment_by_sentences(wider, _risk_signature(wider) or risk_signature, promote_leading_labels=True))
+    return _relaxed_if_better(section, _segment_by_sentences(units, risk_signature))

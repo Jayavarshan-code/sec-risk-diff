@@ -57,6 +57,8 @@ def check_filing(text: str, item1a: Item1A, thresholds: QualityThresholds = Qual
         flags.append(QualityFlag("ITEM_1A_NOT_REQUIRED", "info", item1a.detail))
     else:
         size = len(item1a.text)
+        if item1a.detail.startswith("cross-reference layout"):
+            flags.append(QualityFlag("ITEM_1A_CROSS_REFERENCE", "info", item1a.detail))
         if size < thresholds.min_item1a_chars:
             flags.append(QualityFlag("ITEM_1A_SHORT", "warn", f"{size} chars, expected at least {thresholds.min_item1a_chars}"))
         if text and size / len(text) > thresholds.max_item1a_share:

@@ -16,6 +16,10 @@ from dataclasses import dataclass, field
 
 import psycopg
 
+from .align import UNCHANGED_MIN_RATIO
+
+UNCHANGED_PCT = f"{UNCHANGED_MIN_RATIO:.1%}".replace(".0%", "%")  # "98.5%"
+
 LABEL_ORDER = {"new": 0, "removed": 1, "modified": 2}
 SIGNIFICANCE_ORDER = ["high", "medium", "low", None]
 SIGNIFICANCE_TITLE = {"high": "High significance", "medium": "Medium significance", "low": "Low significance", None: "Unrated"}
@@ -143,7 +147,7 @@ def render_markdown(data: ReportData) -> str:
                     lines += [f"> {e.quote}", f"> — {e.side} filing, verified, {_span(e, data)}", ""]
                 else:
                     lines += [f"> ~~{e.quote}~~", f"> — {e.side}: NOT VERIFIED ({e.reason})", ""]
-    lines += [f"## Unchanged ({c['unchanged']})", "", f"{c['unchanged']} risks were at least 98% identical to last year's text, so the rule treated them as unchanged and did not send them to the model. A short deletion can slip under that rule.", ""]
+    lines += [f"## Unchanged ({c['unchanged']})", "", f"{c['unchanged']} risks were at least {UNCHANGED_PCT} identical to last year's text, so the rule treated them as unchanged and did not send them to the model. A short deletion can slip under that rule.", ""]
     return "\n".join(lines)
 
 
@@ -194,6 +198,6 @@ def render_html(data: ReportData) -> str:
                 else:
                     parts.append(f"<blockquote><del>{esc(e.quote)}</del><span class=src><span class=bad>not verified</span> · {esc(e.side)} · {esc(e.reason)}</span></blockquote>")
             parts.append("</article>")
-    parts.append(f"<h2>Unchanged ({c['unchanged']})</h2><p>{c['unchanged']} risks were at least 98% identical to last year's text, so the rule treated them as unchanged and did not send them to the model. A short deletion can slip under that rule.</p>")
+    parts.append(f"<h2>Unchanged ({c['unchanged']})</h2><p>{c['unchanged']} risks were at least {UNCHANGED_PCT} identical to last year's text, so the rule treated them as unchanged and did not send them to the model. A short deletion can slip under that rule.</p>")
     parts.append("</main></body></html>")
     return "".join(parts)

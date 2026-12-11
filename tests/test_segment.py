@@ -493,3 +493,160 @@ def test_cli_lists_the_risks_of_a_parsed_filing(tmp_path, raw_filing, monkeypatc
     assert "3 risks" in capsys.readouterr().out
 
     assert cli.main(["risks", "no-such-accession"]) == 2
+
+
+# ---- filings whose risks are mostly bold lead-ins (ExxonMobil) ---------------------------------
+
+def lead_in(title, n=2):
+    return f"<p><b>{title}</b> {para(n)}</p>"
+
+
+def exxon_like(titles, *, intro_label=None):
+    parts = ""
+    if intro_label:
+        parts += CATEGORY.format(intro_label) + BODY.format(para(2))
+    return filing_html([(None, [])]).replace(END, parts + "".join(lead_in(t) for t in titles) + END)
+
+
+LONG_TITLES = ["Restrictions on doing business abroad.", "Regulatory and litigation risks to operations.",
+               "Technology and lower-emission solutions."]
+
+
+def test_when_most_headings_are_lead_ins_short_lead_ins_are_risks_too():
+    html = exxon_like(["Economic conditions.", "Competition.", "Cybersecurity."] + LONG_TITLES)
+    seg = parse(html)[3]
+    assert [r.heading for r in seg.risks] == ["Economic conditions.", "Competition.", "Cybersecurity."] + LONG_TITLES
+    assert all(r.body.startswith("Disruption in this area") for r in seg.risks)
+
+
+def test_a_bold_label_followed_by_its_own_paragraph_becomes_a_risk_in_such_filings():
+    seg = parse(exxon_like(LONG_TITLES, intro_label="Supply and Demand"))[3]
+    assert seg.risks[0].heading == "Supply and Demand" and seg.risks[0].body.startswith("Disruption in this area")
+    assert [r.heading for r in seg.risks[1:]] == LONG_TITLES
+    assert not seg.preamble.count("Supply and Demand")           # the label is not lost to the preamble
+
+
+def test_a_label_directly_above_a_heading_is_still_a_category_in_such_filings():
+    html = exxon_like(LONG_TITLES).replace(
+        lead_in(LONG_TITLES[1]), CATEGORY.format("Climate Change") + lead_in(LONG_TITLES[1]), 1)
+    seg = parse(html)[3]
+    assert seg.categories == ["Climate Change"]
+    assert [r.category for r in seg.risks] == [None, "Climate Change", "Climate Change"]
+
+
+def test_short_lead_ins_stay_body_text_in_filings_whose_headings_are_whole_lines():
+    # Most headings here are full lines, so a short run-in label ("Competition.") is not a risk.
+    run_in = "<p><b>Competition.</b> " + para(2) + "</p>"
+    html = filing_html().replace(END, run_in + END)
+    seg = parse(html)[3]
+    assert len(seg.risks) == 3 and "Competition." in seg.risks[-1].body
+
+
+def test_a_run_in_note_is_still_too_short_even_in_a_lead_in_filing():
+    html = exxon_like(LONG_TITLES).replace(lead_in(LONG_TITLES[1]), lead_in(LONG_TITLES[1]) + "<p><b>Note.</b> " + para(1) + "</p>", 1)
+    seg = parse(html)[3]
+    assert len(seg.risks) == 3 and "Note." in seg.risks[1].body
+
+
+def mixed(lead_ins, whole_lines):
+    """Whole-line bold headings and bold lead-ins together, plus a short lead-in 'Competition.'."""
+    body = "".join(BOLD_ONLY_RISK.format(f"Whole line heading number {n} stands alone as a risk.") + BODY.format(para())
+                   for n in range(whole_lines))
+    body += "".join(lead_in(t) for t in LONG_TITLES[:lead_ins]) + lead_in("Competition.")
+    return parse(filing_html([(None, [])]).replace(END, body + END))[3]
+
+
+def test_two_thirds_lead_ins_is_enough_to_promote_short_lead_ins():
+    seg = mixed(lead_ins=2, whole_lines=1)                         # 2 of 3 headings are lead-ins
+    assert "Competition." in [r.heading for r in seg.risks]
+
+
+def test_below_two_thirds_short_lead_ins_stay_body_text():
+    seg = mixed(lead_ins=3, whole_lines=2)                         # 3 of 5 = 0.6
+    assert "Competition." not in [r.heading for r in seg.risks]
+    assert "Competition." in seg.risks[-1].body
+
+
+def test_a_sub_heading_inside_an_open_risk_stays_in_that_risk_in_lead_in_filings():
+    # Microsoft: a risk lead-in, then bold sub-labels ("Competition in the technology sector") with their own text.
+    sub = CATEGORY.format("Competition in the technology sector") + BODY.format(para(2))
+    html = exxon_like(LONG_TITLES).replace(lead_in(LONG_TITLES[0]), lead_in(LONG_TITLES[0]) + sub, 1)
+    seg = parse(html)[3]
+    assert [r.heading for r in seg.risks] == LONG_TITLES              # the sub-label did not become a risk
+    assert "Competition in the technology sector" in seg.risks[0].body
+
+
+def test_a_label_only_becomes_a_risk_before_the_first_risk():
+    mid = CATEGORY.format("Operational and Other Factors") + BODY.format(para(1))
+    html = exxon_like(LONG_TITLES, intro_label="Supply and Demand").replace(lead_in(LONG_TITLES[1]), mid + lead_in(LONG_TITLES[1]), 1)
+    seg = parse(html)[3]
+    assert [r.heading for r in seg.risks] == ["Supply and Demand"] + LONG_TITLES
+    assert "Operational and Other Factors" in seg.risks[1].body       # joined the risk it followed
+
+
+# ---- relaxed lead-ins: no closing punctuation (Chevron) or a colon (IBM) ---------------------------------
+
+def plain_lead_in(title, n=2):
+    return f"<p><b>{title}</b> {para(n)}</p>"
+
+
+def relaxed_filing(titles, builder=plain_lead_in):
+    return filing_html([(None, [])]).replace(END, "".join(builder(t) for t in titles) + END)
+
+
+CHEVRON = ["Chevron is exposed to the effects of changing commodity prices",
+           "The scope of Chevron's business will decline if the company does not develop resources",
+           "The company's operations could be disrupted by natural or human causes beyond its control"]
+IBM_STYLE = ["Downturn in Economic Environment and Client Spending Budgets Could Impact the Business:",
+             "Failure of Innovation Initiatives Could Impact the Long-Term Success of the Company:",
+             "Damage to the Company's Reputation Could Impact the Company's Business Results:"]
+
+
+def test_bold_lead_ins_without_closing_punctuation_are_headings_when_few_risks_were_found():
+    seg = parse(relaxed_filing(CHEVRON))[3]
+    assert [r.heading for r in seg.risks] == CHEVRON
+    assert all(r.body.startswith("Disruption in this area") for r in seg.risks)
+    assert any("relaxed rule" in note for note in seg.notes)
+
+
+def test_colon_ended_bold_lead_ins_are_headings_too():
+    seg = parse(relaxed_filing(IBM_STYLE))[3]
+    assert [r.heading for r in seg.risks] == IBM_STYLE
+
+
+def test_the_relaxed_rule_does_not_change_filings_the_normal_rules_already_split_well():
+    many = [f"Risk number {n} could materially harm the Company's business." for n in range(10)]
+    seg = parse(relaxed_filing(many))[3]
+    assert len(seg.risks) == 10 and not any("relaxed rule" in note for note in seg.notes)
+
+
+def test_a_short_bold_phrase_without_punctuation_is_not_a_relaxed_heading():
+    seg = parse(relaxed_filing(["Supply chain", "Competition", "Currency"]))[3]
+    assert len(seg.risks) <= 1                                    # under 40 characters: a label, not a heading
+
+
+def test_the_relaxed_rule_is_not_tried_when_the_normal_rules_found_enough_risks():
+    normal = [f"Risk number {n} could materially harm the Company's business." for n in range(9)]
+    loose = ["A long bold phrase that has no closing punctuation at all"] * 3
+    seg = parse(relaxed_filing(normal + loose))[3]
+    assert [r.heading for r in seg.risks] == normal              # the loose phrases stayed body text
+
+
+def test_relaxed_lead_ins_need_at_least_forty_characters():
+    title = "A lead in of thirty five characters"            # 35 characters: above the normal floor, below the relaxed one
+    assert 30 <= len(title) < 40
+    assert len(parse(relaxed_filing([title] * 3))[3].risks) <= 1
+
+
+def lower_case_remainder(title):
+    return f"<p><b>{title}</b> disruption in this area could materially affect the Company's results of operations. {para(1)}</p>"
+
+
+def test_a_colon_makes_a_lead_in_a_heading_even_when_the_text_after_it_is_lower_case():
+    seg = parse(relaxed_filing(IBM_STYLE, lower_case_remainder))[3]
+    assert [r.heading for r in seg.risks] == IBM_STYLE
+
+
+def test_without_a_colon_a_lower_case_continuation_means_it_is_not_a_heading():
+    seg = parse(relaxed_filing(CHEVRON, lower_case_remainder))[3]
+    assert len(seg.risks) <= 1

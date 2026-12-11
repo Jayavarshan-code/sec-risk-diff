@@ -33,6 +33,20 @@ _NOT_REQUIRED = re.compile(r"not\s+required|smaller\s+reporting\s+compan", re.IG
 # this is a table-of-contents line, a "not required" note, or a pointer.
 MIN_SECTION_CHARS = 1500
 
+# Some filers (Intel, Morgan Stanley, Citigroup, McDonald's, Honeywell) use a cross-reference index: "Item 1A"
+# appears only in a table of contents that points at pages, and the section itself is headed just "Risk Factors".
+# It ends at the next major section title. The fallback below is only tried when the standard search fails.
+_XREF_START = re.compile(r"^\s*(?:item\s*1a[\s.:\-–—]*)?risk\s+factors?\b[^\n]{0,70}$", re.IGNORECASE | re.MULTILINE)
+_XREF_END = re.compile(
+    r"^\s*(?:item\s*\d+[abc]?[\s.:\-–—]*)?(?:unresolved\s+staff\s+comments|properties|legal\s+proceedings|cybersecurity"
+    r"|mine\s+safety\s+disclosures|quantitative\s+and\s+qualitative\s+disclosures?\s+about\s+market\s+risk"
+    r"|management.s\s+discussion\s+and\s+analysis|controls\s+and\s+procedures|other\s+information"
+    r"|financial\s+statements\s+and\s+supplementary\s+data|selected\s+financial\s+data)\b[^\n]{0,60}$",
+    re.IGNORECASE | re.MULTILINE,
+)
+MAX_XREF_CHARS = 400_000  # a "Risk Factors" line near the front of a document must not swallow the whole filing
+_POINTER = re.compile(r"incorporated|by\s+reference|can\s+be\s+found|see\s+|refer", re.IGNORECASE)
+
 Status = Literal["found", "not_required", "not_found"]
 
 
@@ -45,7 +59,33 @@ class Item1A:
     detail: str
 
 
+def _cross_reference_span(text: str) -> tuple[int, int] | None:
+    """Longest span from a standalone "Risk Factors" line to the next major section title.
+    Running page headers repeat the words inside the section, so the longest span starts at the real heading."""
+    ends = [m.start() for m in _XREF_END.finditer(text)]
+    best: tuple[int, int] | None = None
+    for start in _XREF_START.finditer(text):
+        end = next((e for e in ends if e > start.end()), None)
+        if end is None or not MIN_SECTION_CHARS <= end - start.start() <= MAX_XREF_CHARS:
+            continue
+        if best is None or end - start.start() > best[1] - best[0]:
+            best = (start.start(), end)
+    return best
+
+
 def extract_item_1a(text: str) -> Item1A:
+    primary = _extract_standard(text)
+    if primary.status == "found":
+        return primary
+    span = _cross_reference_span(text)
+    if span is not None and primary.status == "not_found":
+        start, end = span
+        return Item1A("found", text[start:end], start, end,
+                      f"cross-reference layout: located by its 'Risk Factors' heading, {end - start} chars")
+    return primary
+
+
+def _extract_standard(text: str) -> Item1A:
     candidates: list[tuple[int, int]] = []
     for start in _START.finditer(text):
         end = _END.search(text, start.end())
@@ -67,9 +107,11 @@ def extract_item_1a(text: str) -> Item1A:
     if len(body) < MIN_SECTION_CHARS:
         if _NOT_REQUIRED.search(body):
             return Item1A("not_required", "", start, end, "filing states risk factors are not required")
+        pointer = _POINTER.search(body)
         return Item1A(
             "not_found", "", start, end,
-            f"longest Item 1A span is only {len(body)} chars; the section may be "
-            "incorporated by reference from an exhibit or formatted unusually",
+            f"longest Item 1A span is only {len(body)} chars"
+            + ("; it points to another document (an exhibit or the annual report) and is incorporated by reference, so its text is not in this filing"
+               if pointer else "; the section may be incorporated by reference from an exhibit or formatted unusually"),
         )
     return Item1A("found", body, start, end, f"{len(body)} chars")

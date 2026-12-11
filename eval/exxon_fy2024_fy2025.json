@@ -1,0 +1,160 @@
+{
+ "description": "Hand-labelled alignment of Exxon Mobil's risk factors, FY2024 10-K (old) to FY2025 10-K (new). Indexes are the risk 'index' in each filing's risks.json. Parser v4.",
+ "old_accession": "0000034088-25-000010",
+ "new_accession": "0000034088-26-000045",
+ "labeller": "Claude, from the headings of both filings and a word-level diff of the pairs near the unchanged boundary (ratio >= 0.95) plus all pairs the rule called unchanged. Pairs below 0.95 were not diffed one by one; their similarity is low enough that they plainly changed. One labeller only; not independently reviewed.",
+ "rule": "Same rule as the Apple key: 'unchanged' = same thing said (identical, punctuation, stray letter). 'modified' = a fact, item, example or scope was added or removed.",
+ "pairs": [
+  {
+   "old": 0,
+   "new": 0,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 1,
+   "new": 1,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 2,
+   "new": 2,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 3,
+   "new": 3,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 4,
+   "new": 4,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 5,
+   "new": 5,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 6,
+   "new": 6,
+   "label": "modified",
+   "confidence": "borderline",
+   "note": "one phrase added: 'or impede' (scope of restrictions)"
+  },
+  {
+   "old": 7,
+   "new": 7,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 8,
+   "new": 8,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 9,
+   "new": 9,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 10,
+   "new": 10,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 11,
+   "new": 11,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 12,
+   "new": 12,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 13,
+   "new": 13,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 14,
+   "new": 14,
+   "label": "unchanged",
+   "confidence": "high"
+  },
+  {
+   "old": 15,
+   "new": 15,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 16,
+   "new": 16,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 17,
+   "new": 17,
+   "label": "modified",
+   "confidence": "high"
+  },
+  {
+   "old": 18,
+   "new": 18,
+   "label": "modified",
+   "confidence": "high",
+   "note": "heading reworded: 'environmental risk management' -> 'risk management'"
+  },
+  {
+   "old": 19,
+   "new": 19,
+   "label": "unchanged",
+   "confidence": "borderline",
+   "note": "one comma added only"
+  },
+  {
+   "old": 20,
+   "new": 20,
+   "label": "unchanged",
+   "confidence": "borderline",
+   "note": "one letter changed only"
+  },
+  {
+   "old": 21,
+   "new": 21,
+   "label": "unchanged",
+   "confidence": "high"
+  },
+  {
+   "old": 22,
+   "new": 22,
+   "label": "modified",
+   "confidence": "borderline",
+   "note": "added 'national, or supranational' and 'or ai' (scope widened)"
+  },
+  {
+   "old": 23,
+   "new": 23,
+   "label": "modified",
+   "confidence": "high"
+  }
+ ],
+ "new_only": [],
+ "removed_only": []
+}
