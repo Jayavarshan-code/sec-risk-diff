@@ -104,7 +104,15 @@ python -m sec_risk_diff status                     # what is ingested, parsed, s
 python -m sec_risk_diff align <old> <new>          # label each risk unchanged/modified/new/removed (no LLM)
 python -m sec_risk_diff evaluate eval/apple_fy2025_fy2026.json   # score alignment against the answer key
 python -m sec_risk_diff analyze <old> <new> [--limit N]          # local LLM + verified quotes -> data/reports/
-python -m pytest                                   # 190 tests, offline
+python -m sec_risk_diff ingest-universe --tickers-file universe/batch1.txt   # many companies, resumable (--all --limit N --offset M)
+python -m sec_risk_diff reparse                    # parse every downloaded filing again, offline
+python -m sec_risk_diff backfill-companies         # fill missing company names and tickers from EDGAR
+python -m sec_risk_diff db load                    # put companies, filings, risks into Postgres
+python -m sec_risk_diff rag-index                  # chunk + embed (OLLAMA_EMBED_CPU=1 keeps the GPU idle)
+python -m sec_risk_diff chat                       # multi-turn chat over the filings (--mode, --filing, --expand)
+python -m sec_risk_diff ask "..." --ticker AAPL    # one question, quotes verified
+python -m sec_risk_diff rag-eval / chunk-sweep / answer-eval / rag-synth   # measure retrieval, chunk size, answers; make questions
+python -m pytest                                   # 527 tests, offline
 ```
 
 ## Align, verify, analyse
@@ -188,14 +196,16 @@ a filing that has no `risks.json`.
 
 ## Known limits
 
-- **Exxon-style filings are not handled well.** Its "risks" are short bold
-  run-in topic labels ("Policy and market development."). Labels under 30
-  characters are not treated as headings, so some risks are merged. The
-  `RISK_HEADINGS_SHORT` flag warns, but the result should not be trusted.
-- **Verified on 8 companies' 10-Ks, by eye, not against a labelled answer
-  key.** Every new company so far has broken at least one assumption; assume
-  the next one will too. Expect failures on companies that do not style headings
-  at all (flagged `RISKS_NONE`).
+- **Loaded: 61 companies; parsed: 114 of 118 filings.** General Electric and
+  Wells Fargo are not parsed (Wells Fargo's risk factors are in an exhibit).
+  Intel segments poorly and is flagged. See
+  [docs/DATA_COVERAGE.md](docs/DATA_COVERAGE.md) for the full list.
+- **Hand-labelled alignment keys exist for 4 companies** (Apple, Microsoft,
+  JPMorgan, Exxon), all written by one labeller. The other companies are
+  checked only by counts that look sensible. Assume the next company will
+  break at least one assumption.
+- Exxon-style bold run-in labels are now segmented (8 to 24 risks), but only
+  when the standard rules find fewer than 8 risks.
 - Risk headings are assumed to be sentences. A filer that writes headings
   without closing punctuation falls back to structural mode.
 - A ticker resolves to the company's current record; after a reorganisation
@@ -206,7 +216,7 @@ a filing that has no `risks.json`.
   short line and climbs by about one. Footers without a number are not
   removed. Five or more short identical lines with a climbing edge number
   ("Step 1" ... "Step 5") would be removed by mistake.
-- Only the primary filing document is fetched.
+- Only the primary filing document is fetched (no exhibits; no 10-Q, 20-F or 8-K).
 - The hashing embedder measures word overlap, not meaning; it cannot match a
   risk reworded between years. Use a real embedder for alignment.
 - The vector index is brute-force cosine in memory: right for thousands of
@@ -215,4 +225,4 @@ a filing that has no `risks.json`.
 
 ## Database, RAG, report, ask
 
-See [docs/PROJECT_SUMMARY.md](docs/PROJECT_SUMMARY.md) for the full pipeline, commands (`db`, `rag-index`, `rag-search`, `rag-eval`, `import-report`, `report`, `ask`, `classify-eval`), measured results, known problems and the LangGraph agent plan. Requires Postgres with pgvector (`DATABASE_URL` in `.env`).
+See [docs/PROJECT_SUMMARY.md](docs/PROJECT_SUMMARY.md) for the full pipeline (also [docs/DATA_COVERAGE.md](docs/DATA_COVERAGE.md), [docs/RAG_QUALITY.md](docs/RAG_QUALITY.md), [docs/ANALYSIS_QUALITY.md](docs/ANALYSIS_QUALITY.md)), commands (`db`, `rag-index`, `rag-search`, `rag-eval`, `import-report`, `report`, `ask`, `classify-eval`), measured results, known problems and the LangGraph agent plan. Requires Postgres with pgvector (`DATABASE_URL` in `.env`).

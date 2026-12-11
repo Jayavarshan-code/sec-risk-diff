@@ -64,3 +64,11 @@ About 9 s: tunnel round trip 1.9 s, question embedding 0.6 s, pgvector search 0.
 - `answer-eval` (16 cases: factual, multi-company, should-decline, and one follow-up conversation) is built and tested but has not been run against a real model yet.
 - Whether answers are good summaries, not just verified quotes. Only a person can judge that.
 - Hybrid search on exact-term questions; chunk size effects on answer quality; keyword-only fallback when embeddings are down.
+
+## Scoring change and what is still to run
+
+- **Risk-level scoring.** Ranked chunks are now collapsed to distinct risks before hit@k, recall@5 and MRR, so a long risk split into several chunks cannot push other risks out of the top 5. The chunk-size table above used chunk-level scoring and should not be read as proof that small chunks are worse; it must be re-run.
+- **Paired comparison.** Reports now show a 95% range on hit@1, wins and losses against a baseline on the same questions, an exact sign test, a bootstrap interval for the difference, and a breakdown by question group.
+- **Generated questions.** `rag-synth` writes `eval/rag_synth.json`: 351 known-item questions across 59 companies (236 from the start of a risk, 115 from 2,400+ characters into long risks), each with exact gold answers by string match. They favour word overlap, so they complement the hand-written set.
+- **`--expand`.** Widens each retrieved chunk toward its whole risk (an exact slice, so quotes verify). Off by default until measured. The "in-ctx@4" column counts how often the exact answer sentence is inside the four passages the model reads.
+- **Not yet run.** `rag-eval` on the generated set, the repeated chunk-size sweep and the expand comparison are waiting for GPU time (on CPU the embedding of one batch took about 94 minutes). No numbers are claimed here for them.
