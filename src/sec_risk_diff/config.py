@@ -28,6 +28,13 @@ def ollama_base_url(env_file: Path | None = DEFAULT_ENV_FILE) -> str:
     return os.environ.get("OLLAMA_BASE_URL", "").strip() or "http://localhost:11434"
 
 
+def ollama_embed_cpu(env_file: Path | None = DEFAULT_ENV_FILE) -> bool:
+    """`OLLAMA_EMBED_CPU=1` makes embedding run on the CPU, leaving the GPU idle."""
+    if env_file is not None:
+        load_dotenv(env_file)
+    return os.environ.get("OLLAMA_EMBED_CPU", "").strip().lower() in ("1", "true", "yes")
+
+
 class MissingUserAgentError(RuntimeError):
     pass
 

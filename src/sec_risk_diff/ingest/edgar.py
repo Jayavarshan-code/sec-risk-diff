@@ -108,6 +108,7 @@ class EdgarClient:
         self.backoff = backoff
         self._last_request = 0.0
         self._submissions_cache: dict[str, dict] = {}
+        self._tickers_cache: dict | None = None
         self._client = httpx.Client(
             headers={"User-Agent": user_agent, "Accept-Encoding": "gzip, deflate"},
             timeout=30.0,
@@ -132,8 +133,14 @@ class EdgarClient:
             return response
         raise RuntimeError("unreachable")  # the loop always returns or raises
 
+    def tickers_json(self) -> dict:
+        """EDGAR's ticker list, fetched once per client (a batch resolves many tickers)."""
+        if self._tickers_cache is None:
+            self._tickers_cache = self._get(TICKERS_URL).json()
+        return self._tickers_cache
+
     def ticker_to_cik(self, ticker: str) -> str:
-        return resolve_cik(self._get(TICKERS_URL).json(), ticker)
+        return resolve_cik(self.tickers_json(), ticker)
 
     def _submissions(self, cik: str) -> dict:
         """The company's submissions payload, fetched once per client."""

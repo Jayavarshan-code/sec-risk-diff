@@ -78,6 +78,24 @@ def load_filing(conn: psycopg.Connection, filing_dir: Path, raw_dir: Path) -> Lo
     ).fetchone()
     if existing == (parsed["text_sha256"], parsed["parser_version"], len(risks)):
         return LoadResult(accession, UNCHANGED, len(risks))
+    if existing and existing[0] == parsed["text_sha256"] and existing[2] == len(risks):
+        # Same text and same number of risks: if every risk is identical, only the parser version
+        # (or flags) moved. Update the filing row in place so analysis results keep pointing at it.
+        stored = conn.execute(
+            "SELECT idx, heading, start_offset, end_offset, signature FROM risks WHERE accession = %s ORDER BY idx",
+            (accession,),
+        ).fetchall()
+        fresh = [(r["index"], r["heading"], r["start"], r["end"], r["signature"]) for r in sorted(risks, key=lambda r: r["index"])]
+        if stored == fresh:
+            conn.commit()
+            with conn.transaction():
+                conn.execute(
+                    "UPDATE filings SET parser_version = %s, item1a_status = %s, item1a_start = %s,"
+                    " item1a_end = %s, quality_flags = %s, loaded_at = now() WHERE accession = %s",
+                    (parsed["parser_version"], parsed["status"], parsed.get("start"), parsed.get("end"),
+                     json.dumps(parsed.get("quality_flags", [])), accession),
+                )
+            return LoadResult(accession, UPDATED, len(risks))
     conn.commit()  # end the read's transaction so the write below is one real, committed transaction
 
     try:

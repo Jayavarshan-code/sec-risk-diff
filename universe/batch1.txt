@@ -1,0 +1,9 @@
+# Batch 1: 53 large companies across sectors, newest two 10-Ks each. One ticker per word; lines starting with # are ignored.
+AMZN GOOGL META ORCL CSCO INTC AMD CRM ADBE IBM
+JNJ PFE UNH LLY MRK ABBV
+PG PEP COST HD MCD NKE DIS NFLX SBUX
+BAC WFC C GS MS V MA AXP
+BA LMT GE CAT DE UPS FDX HON
+CVX COP SLB NEE DUK SO
+T VZ CMCSA TMUS
+AMT PLD

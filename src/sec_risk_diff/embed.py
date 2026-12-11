@@ -65,6 +65,7 @@ class OllamaEmbedder:
         self, model: str = "nomic-embed-text", base_url: str | None = None, *,
         document_prefix: str = "", query_prefix: str = "",
         batch_size: int = 32, timeout: float = 120.0, transport: httpx.BaseTransport | None = None,
+        cpu_only: bool | None = None,
     ):
         self.model = model
         self.document_prefix = document_prefix
@@ -72,6 +73,7 @@ class OllamaEmbedder:
         self.name = f"ollama:{model}" + ("+prefix" if document_prefix or query_prefix else "")
         self.base_url = (base_url or config.ollama_base_url()).rstrip("/")  # OLLAMA_BASE_URL sends it to a remote GPU
         self.batch_size = batch_size
+        self.cpu_only = config.ollama_embed_cpu() if cpu_only is None else cpu_only
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
@@ -80,12 +82,18 @@ class OllamaEmbedder:
     def embed_queries(self, texts: list[str]) -> list[list[float]]:
         return self.embed([self.query_prefix + t for t in texts])
 
+    def _body(self, batch: list[str]) -> dict:
+        body: dict = {"model": self.model, "input": batch}
+        if self.cpu_only:
+            body["options"] = {"num_gpu": 0}  # zero layers on the GPU: the model runs on the CPU
+        return body
+
     def embed(self, texts: list[str]) -> list[list[float]]:
         vectors: list[list[float]] = []
         for offset in range(0, len(texts), self.batch_size):
             batch = texts[offset:offset + self.batch_size]
             try:
-                response = self._client.post(f"{self.base_url}/api/embed", json={"model": self.model, "input": batch})
+                response = self._client.post(f"{self.base_url}/api/embed", json=self._body(batch))
             except httpx.ConnectError as exc:
                 raise EmbeddingError(f"Could not reach Ollama at {self.base_url}; is it running?") from exc
             if response.status_code == 404:
