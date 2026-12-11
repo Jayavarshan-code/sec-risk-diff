@@ -201,6 +201,14 @@ class Searcher:
             return retrieve.hybrid_search(self.conn, question, qv, self.recipe, k=k, ciks=ciks, accessions=accessions)
         return retrieve.vector_search(self.conn, qv, self.recipe, k=k, ciks=ciks, accessions=accessions)
 
+    def in_filings(self, question: str, k: int, accessions: list[str]) -> list[Hit]:
+        """The best passages inside the given filings only (no company or filing detection)."""
+        qv = np.asarray(self._embed(question), dtype=np.float32) if (self.mode != "keyword") else None
+        try:
+            return self._run(question, qv, k, None, list(accessions))[:k]
+        finally:
+            self.conn.commit()
+
     def __call__(self, question: str, k: int, ticker: str | None = None) -> list[Hit]:
         qv = np.asarray(self._embed(question), dtype=np.float32) if (self.mode != "keyword" or self.rerank) else None
         scope = []

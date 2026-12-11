@@ -21,7 +21,7 @@ What changed in a company's 10-K risk factors (Item 1A) between two years, where
 | 11 | Analyse | `analyze.py` | Code picks the changed candidates; the model picks ids and types and says why they matter, with quotes. | `analyze` |
 | 12 | Verify | `verify.py` | Reject any quote not found verbatim inside the cited risk. | Every claim |
 | 13 | Report | `import-report`, `report` | Findings and evidence in Postgres; Markdown/HTML, "needs review" first. | After analyse |
-| 14 | Ask / chat | `ask.py`, `chat.py` | Questions over filings; each quote verified against its cited passage, re-attributed when it is in another retrieved passage. Multi-turn chat keeps history in Postgres. | On demand |
+| 14 | Ask / chat / agent | `ask.py`, `chat.py`, `agent/` | Questions over filings; each quote verified against its cited passage, re-attributed when it is in another retrieved passage. Multi-turn chat keeps history in Postgres. | On demand |
 
 Supporting: `backup.py`, `classify.py` + `features.py` (own model), `evaluate.py`, `rag_eval.py`, `chunk_sweep.py`, `answer_eval.py`, `synth_questions.py` (measurement).
 
@@ -44,7 +44,7 @@ Supporting: `backup.py`, `classify.py` + `features.py` (own model), `evaluate.py
 
 **Own model:** logistic regression, 12 features, leave-one-company-out on 91 pairs; it did not beat the simple rule at the time (0.85 vs 0.92 at the old 98% threshold). Not wired into `align`.
 
-**Tests:** 527 passed, offline. The verifier, loader, retrieval fusion, report and ask were checked by deliberately breaking the code and confirming a test fails.
+**Tests:** 600 passed, offline. The verifier, loader, retrieval fusion, report and ask were checked by deliberately breaking the code and confirming a test fails.
 
 ## Known problems
 
@@ -55,18 +55,14 @@ Supporting: `backup.py`, `classify.py` + `features.py` (own model), `evaluate.py
 - All keys were written by one labeller, not independently reviewed.
 - Only the primary filing document is fetched; 10-Q, 20-F, 8-K not supported.
 
-## Next: the agent (LangChain / LangGraph)
+## The agent (LangGraph)
 
-Goal: a conversational agent that answers questions like "What new risks did Apple add this year, and how did tariff language change?" by choosing tools, not by a fixed script.
+Built: `python -m sec_risk_diff agent`. A fixed graph (route, retrieve or changes, answer, verify, repair) where rules route, code retrieves and verifies, and the model only writes and repairs the answer. Handles lookups, cross-company questions, "what changed" for up to 3 companies, "which filings", and asks which company when a change question names none. Details, limits and what was and was not checked: [AGENT.md](AGENT.md).
 
-**Starting point:** plain Python functions. Wrapping them as tools is thin and low risk; the value of LangGraph is the control flow (routing, retry on failed verification, state).
+**Not yet done:** the agent has never run with a real model (needs the GPU); its answers have not been compared with plain `ask` on a fixed question set; the router is rules only.
 
-**Tools** (thin wrappers over existing functions):
-- `search_filings(query, ticker, filing, k)` over the `Searcher`
-- `get_risk(accession, risk_index)`: risk text and offsets from Postgres
-- `compare_years(ticker)`: alignment and stored findings
-- `verify_quote(quote, accession, risk_index)`
+## Next
 
-**Graph:** `route → retrieve → (compare | answer) → verify → respond`, with a loop from `verify` back to `answer` (max 2 retries) when any quote fails. A claim that never verifies is dropped or flagged, never presented as fact.
-
-**Rules:** the verifier is the gate; refuse when retrieval is empty; temperature stays 0; evaluate the agent on a fixed question set against the existing `ask` baseline; build and test it first with a scripted fake model, then the real model on Colab.
+1. On the GPU: `rag-eval` on the 351 generated questions, the repeated chunk-size sweep, the `--expand` comparison, `answer-eval` and a multi-turn chat test, then the agent against `ask` on a fixed question set (verified-quote rate, answer correctness, calls, latency).
+2. A company-wide change overview, computed by code from the alignments.
+3. Backlog: exhibit-following for Wells Fargo, GE investigation, 10-Q support (see DATA_COVERAGE.md).

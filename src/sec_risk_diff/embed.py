@@ -97,7 +97,10 @@ class OllamaEmbedder:
             except httpx.ConnectError as exc:
                 raise EmbeddingError(f"Could not reach Ollama at {self.base_url}; is it running?") from exc
             if response.status_code == 404:
-                raise EmbeddingError(f"Ollama has no model '{self.model}'; run `ollama pull {self.model}`")
+                raise EmbeddingError(
+                    f"Ollama at {self.base_url} answered 404 for model '{self.model}'. Either the model is not installed "
+                    f"(run `ollama pull {self.model}`) or {self.base_url} is not your Ollama server any more "
+                    "(a tunnel such as ngrok that has expired also gives 404)")
             response.raise_for_status()
             embeddings = response.json()["embeddings"]
             if len(embeddings) != len(batch):

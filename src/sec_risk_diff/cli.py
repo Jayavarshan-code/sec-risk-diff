@@ -542,6 +542,46 @@ def _chat(args: argparse.Namespace) -> int:
         return chatting.run_chat(session, save=save, resolve_ticker=resolve)
 
 
+def _agent(args: argparse.Namespace) -> int:
+    from sec_risk_diff.agent.graph import Agent
+    from sec_risk_diff.agent.session import AgentSession
+    from sec_risk_diff.agent.tools import DbToolbox
+
+    embedder, header = rag_index.parse_recipe(args.recipe)
+    recipe = rag_index.recipe_name(embedder, header)
+    llm = make_llm(args)
+    try:
+        conn = database.connect()
+    except database.DatabaseNotConfigured as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    with conn:
+        def resolve(ticker: str) -> bool:
+            found = bool(conn.execute("SELECT 1 FROM companies WHERE upper(ticker) = upper(%s)", (ticker,)).fetchone())
+            conn.commit()
+            return found
+
+        searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank, expand=args.expand)
+        agent = Agent(DbToolbox(conn, searcher, config.PROCESSED_DIR), llm, k=args.k)
+        session = AgentSession(llm, lambda q, k: [], k=args.k, history_turns=args.history, ticker=args.ticker, searcher=searcher, agent=agent)
+        if args.ticker and not resolve(args.ticker):
+            print(f"error: no company with ticker {args.ticker} in the database", file=sys.stderr)
+            return 2
+        try:
+            if args.once:
+                print(chatting.format_turn(session.ask(args.once)))
+                return 0
+        except EmbeddingError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        save = None
+        if not args.no_save:
+            conversation_id = chat_store.start_conversation(conn, llm.name, args.ticker)
+            save = lambda index, turn: chat_store.save_turn(conn, conversation_id, index, turn)
+            print(f"(saving this conversation as number {conversation_id}; use --no-save to turn that off)")
+        return chatting.run_chat(session, save=save, resolve_ticker=resolve)
+
+
 def _analysis_eval(args: argparse.Namespace) -> int:
     key = json.loads(Path(args.key).read_text(encoding="utf-8"))
     report = json.loads(Path(args.report).read_text(encoding="utf-8"))
@@ -828,6 +868,20 @@ def main(argv: list[str] | None = None) -> int:
     rp.set_defaults(func=_reparse)
     bf = sub.add_parser("backfill-companies", help="fill in missing company names and tickers from EDGAR")
     bf.set_defaults(func=_backfill_companies)
+    agent_cmd = sub.add_parser("agent", help="chat through the LangGraph agent (routes, retrieves, verifies, repairs)")
+    agent_cmd.add_argument("--once", metavar="QUESTION", help="answer one question and exit")
+    agent_cmd.add_argument("--ticker", help="limit to one company")
+    agent_cmd.add_argument("--model", default="qwen3:8b")
+    agent_cmd.add_argument("--num-ctx", type=int, default=16384)
+    agent_cmd.add_argument("-k", type=int, default=4)
+    agent_cmd.add_argument("--history", type=int, default=3)
+    agent_cmd.add_argument("--recipe", default="nomic+prefix+header")
+    agent_cmd.add_argument("--mode", choices=searching.MODES, default="vector")
+    agent_cmd.add_argument("--filing", default="all")
+    agent_cmd.add_argument("--rerank", action="store_true")
+    agent_cmd.add_argument("--expand", type=int, default=0, metavar="CHARS")
+    agent_cmd.add_argument("--no-save", action="store_true")
+    agent_cmd.set_defaults(func=_agent)
     synth = sub.add_parser("rag-synth", help="write retrieval questions made from the filings, with exact gold answers")
     synth.add_argument("--out", default="eval/rag_synth.json")
     synth.add_argument("--early", type=int, default=4, help="questions per company from the start of a risk")

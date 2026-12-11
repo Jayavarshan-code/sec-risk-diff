@@ -91,14 +91,22 @@ class Answer:
     sources: list[Hit] = field(default_factory=list)
     model: str = ""
     error: str = ""
+    intent: str = ""  # set by the agent: which route handled the question
+    trace: list[str] = field(default_factory=list)  # set by the agent: the steps it took
 
 
-def build_prompt(question: str, hits: list[Hit]) -> str:
+def build_prompt(question: str, hits: list[Hit], *, context: str = "", feedback: str = "") -> str:
+    """`context` is background that may not be quoted (e.g. a summary of which risks changed);
+    `feedback` tells the model what was wrong with its previous attempt."""
     blocks = []
     for i, h in enumerate(hits, start=1):
         who = h.company or h.cik
         blocks.append(f"[{i}] {who}, 10-K for the period ending {h.report_date}. Risk: {h.heading}\n{h.text}")
-    return "Passages:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"
+    prompt = ("Background (not a passage; do not quote it):\n" + context + "\n\n" if context else "")
+    prompt += "Passages:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"
+    if feedback:
+        prompt += "\n\n" + feedback
+    return prompt
 
 
 def _parse(reply: str) -> dict:
@@ -114,19 +122,13 @@ def _parse(reply: str) -> dict:
     return data
 
 
-def answer_question(question: str, hits: list[Hit], llm: LLM) -> Answer:
-    if not hits:
-        return Answer(question, REFUSED, "No passages in the filings matched this question.", model=llm.name)
-    try:
-        data = _parse(llm.complete(SYSTEM_PROMPT, build_prompt(question, hits)))
-    except LLMError as exc:
-        return Answer(question, ERROR, sources=hits, model=llm.name, error=str(exc))
-    except (ValueError, json.JSONDecodeError) as exc:
-        return Answer(question, ERROR, sources=hits, model=llm.name, error=f"unusable model reply: {exc}")
+def generate(question: str, hits: list[Hit], llm: LLM, *, context: str = "", feedback: str = "") -> dict:
+    """One model call; the parsed reply. Raises LLMError, ValueError or json.JSONDecodeError."""
+    return _parse(llm.complete(SYSTEM_PROMPT, build_prompt(question, hits, context=context, feedback=feedback)))
 
-    if not data["answerable"]:
-        return Answer(question, REFUSED, data["answer"].strip(), sources=hits, model=llm.name)
 
+def check_claims(data: dict, hits: list[Hit]) -> list[Claim]:
+    """Verify every claim's quote in the passage it cites, re-attributing a mis-numbered citation."""
     claims: list[Claim] = []
     for raw in data.get("claims", []):
         text = raw.get("text") if isinstance(raw, dict) else None
@@ -155,7 +157,26 @@ def answer_question(question: str, hits: list[Hit], llm: LLM) -> Answer:
         start = hit.start + check.start if check.verified else None
         end = hit.start + check.end if check.verified else None
         claims.append(Claim(text, passage, quote, check.verified, start, end, hit.accession, note))
+    return claims
 
+
+def status_of(claims: list[Claim]) -> str:
     ok = sum(c.verified for c in claims)
-    status = ANSWERED if claims and ok == len(claims) else PARTIAL if ok else UNVERIFIED
-    return Answer(question, status, data["answer"].strip(), claims, hits, llm.name)
+    return ANSWERED if claims and ok == len(claims) else PARTIAL if ok else UNVERIFIED
+
+
+def answer_question(question: str, hits: list[Hit], llm: LLM) -> Answer:
+    if not hits:
+        return Answer(question, REFUSED, "No passages in the filings matched this question.", model=llm.name)
+    try:
+        data = generate(question, hits, llm)
+    except LLMError as exc:
+        return Answer(question, ERROR, sources=hits, model=llm.name, error=str(exc))
+    except (ValueError, json.JSONDecodeError) as exc:
+        return Answer(question, ERROR, sources=hits, model=llm.name, error=f"unusable model reply: {exc}")
+
+    if not data["answerable"]:
+        return Answer(question, REFUSED, data["answer"].strip(), sources=hits, model=llm.name)
+
+    claims = check_claims(data, hits)
+    return Answer(question, status_of(claims), data["answer"].strip(), claims, hits, llm.name)

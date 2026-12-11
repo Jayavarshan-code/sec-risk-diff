@@ -112,7 +112,8 @@ python -m sec_risk_diff rag-index                  # chunk + embed (OLLAMA_EMBED
 python -m sec_risk_diff chat                       # multi-turn chat over the filings (--mode, --filing, --expand)
 python -m sec_risk_diff ask "..." --ticker AAPL    # one question, quotes verified
 python -m sec_risk_diff rag-eval / chunk-sweep / answer-eval / rag-synth   # measure retrieval, chunk size, answers; make questions
-python -m pytest                                   # 527 tests, offline
+python -m sec_risk_diff agent                      # the LangGraph agent: routes, retrieves, verifies, repairs (--once "question")
+python -m pytest                                   # 600 tests, offline
 ```
 
 ## Align, verify, analyse
@@ -225,4 +226,4 @@ a filing that has no `risks.json`.
 
 ## Database, RAG, report, ask
 
-See [docs/PROJECT_SUMMARY.md](docs/PROJECT_SUMMARY.md) for the full pipeline (also [docs/DATA_COVERAGE.md](docs/DATA_COVERAGE.md), [docs/RAG_QUALITY.md](docs/RAG_QUALITY.md), [docs/ANALYSIS_QUALITY.md](docs/ANALYSIS_QUALITY.md)), commands (`db`, `rag-index`, `rag-search`, `rag-eval`, `import-report`, `report`, `ask`, `classify-eval`), measured results, known problems and the LangGraph agent plan. Requires Postgres with pgvector (`DATABASE_URL` in `.env`).
+See [docs/PROJECT_SUMMARY.md](docs/PROJECT_SUMMARY.md) for the full pipeline (also [docs/AGENT.md](docs/AGENT.md), [docs/DATA_COVERAGE.md](docs/DATA_COVERAGE.md), [docs/RAG_QUALITY.md](docs/RAG_QUALITY.md), [docs/ANALYSIS_QUALITY.md](docs/ANALYSIS_QUALITY.md)), commands (`db`, `rag-index`, `rag-search`, `rag-eval`, `import-report`, `report`, `ask`, `classify-eval`), measured results, known problems and the LangGraph agent plan. Requires Postgres with pgvector (`DATABASE_URL` in `.env`).

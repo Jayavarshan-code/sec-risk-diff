@@ -140,6 +140,8 @@ def format_turn(turn: Turn) -> str:
         lines.append(f"(searched: {turn.scope})")
     if turn.note and turn.answer is not None:
         lines.append(f"(note: {turn.note})")
+    if turn.answer is not None and turn.answer.trace:
+        lines.append("(steps: " + " | ".join(turn.answer.trace) + ")")
     if turn.answer is None:
         lines.append(turn.note)
         return "\n".join(lines)
