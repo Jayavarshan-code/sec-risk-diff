@@ -5,15 +5,15 @@ What is loaded, how well it parsed, and what is known to be wrong. Numbers are f
 ## What is loaded
 
 - **61 companies, 118 filings, 3,128 risks, 5,219 chunks** (each embedded with `nomic-embed-text`, recipe `nomic+prefix+header`).
-- 8 original companies (Apple, Microsoft, JPMorgan, Coca-Cola, Exxon, Walmart, Nvidia, Tesla) plus a first batch of 53 large companies (`universe/batch1.txt`), newest two 10-Ks each. Coca-Cola, Nvidia, Tesla and Walmart have one filing loaded, so they cannot be compared year over year yet.
+- 8 original companies (Apple, Microsoft, JPMorgan, Coca-Cola, Exxon, Walmart, Nvidia, Tesla) plus a first batch of 53 large companies (`universe/batch1.txt`), newest two 10-Ks each. Every company now has two filings loaded (Coca-Cola, Nvidia, Tesla and Walmart got their second 10-K), so each can be compared year over year.
 - This is a staged slice of EDGAR, not all of it. EDGAR lists about 10,000 tickers and about 6,000 filers; running everything would take hours to days and tens of gigabytes. The batch tool is resumable (`ingest-universe --all --limit N --offset M`), so the rest can be loaded in stages.
 
-## Parsing result on the 118 downloaded filings
+## Parsing result on the 122 downloaded filings
 
-- **114 found** their Item 1A and were segmented into risks.
-- **4 not found:** General Electric (2 filings) and Wells Fargo (2 filings).
+- **120 found** their Item 1A and were segmented into risks (3,291 risks, 5,520 chunks in the database).
+- **2 not found:** Wells Fargo (2 filings).
   - Wells Fargo's Item 1A points to the Annual Report (an exhibit). The pipeline fetches only the main document, so the risk text is not available. The status says so and gives the reason.
-  - GE's cause is not yet investigated (its "Risk Factors" heading is found only in the table of contents).
+  - General Electric now parses (17 risks a year in four groups). Its "RISK FACTORS." heading is a capitalised run-in heading with no "Item 1A" label, so the parser has a second fallback that finds that heading and stops at the next capitalised run-in title. Its all-caps group titles ("STRATEGIC RISKS.") become categories, their introduction paragraphs and page footers ("2019 Form 10-K 12") are dropped. A full reparse changed no other company's risks.
 - **Poorly segmented, flagged, not to be trusted year over year:** Intel (16 risks one year, 7 the next; bulleted lead-ins with mixed italic and bold styling; none matched). Honeywell carries `RISK_EMPTY_BODY` and `RISK_VERY_LARGE`.
 
 ## Parser changes in version 4

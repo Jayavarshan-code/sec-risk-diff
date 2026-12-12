@@ -122,6 +122,17 @@ def _is_caps_label(text: str) -> bool:
     return letters >= 4 and text.isupper() and len(text) <= MAX_LABEL_CHARS and not _is_sentence(text)
 
 
+_FOOTER_LABEL = re.compile(r"^(?:(?:19|20)\d\d\s+)?form\s+10-k(?:\s+\d+)?$", re.IGNORECASE)  # "2025 FORM 10-K 29"
+_CAPS_SECTION = re.compile(r"^(?:[A-Z][A-Z ,&'/-]*\s)?(?:RISKS|RISK FACTORS)\.?$")
+
+
+def _is_caps_section_label(text: str) -> bool:
+    """A capitalised group title such as "STRATEGIC RISKS." or "RISK FACTORS." (General Electric). It ends
+    like a sentence, but it names a group of risks, so it is a category and never a risk itself."""
+    text = text.strip()
+    return len(text) <= MAX_LABEL_CHARS and bool(_CAPS_SECTION.match(text))
+
+
 def _heading_like(unit: _Unit) -> bool:
     return unit.relaxed or _is_sentence(unit.text)
 
@@ -185,7 +196,9 @@ def _segment_by_sentences(units: list[_Unit], risk_signature: str, promote_leadi
     for unit in units:
         if unit.kind != "styled":
             continue
-        if unit.signature == risk_signature and _heading_like(unit):
+        if _is_caps_section_label(unit.text):
+            unit.role = "label"
+        elif unit.signature == risk_signature and _heading_like(unit):
             unit.role = "risk"
         elif len(unit.text) <= MAX_LABEL_CHARS and not _heading_like(unit):
             unit.role = "label"
@@ -198,7 +211,7 @@ def _segment_by_sentences(units: list[_Unit], risk_signature: str, promote_leadi
         if unit.role != "label":
             continue
         normalised = unit.text.strip().lower()
-        if normalised in _SECTION_TITLES:  # the section title repeated under the item heading, not a category
+        if normalised in _SECTION_TITLES or _FOOTER_LABEL.match(normalised):  # the section title repeated, or a page footer
             unit.role = "dropped"
         elif label_counts[normalised] >= RUNNING_HEADER_REPEATS:
             unit.role = "dropped"
@@ -208,10 +221,18 @@ def _segment_by_sentences(units: list[_Unit], risk_signature: str, promote_leadi
         if unit.role != "label":
             continue
         following = position + 1
+        caps_group = _is_caps_section_label(unit.text)
+        if caps_group and following < len(units) and units[following].kind == "body":
+            # "STRATEGIC RISKS. <introduction>": the introduction is generic text under the group title.
+            # It is not part of the previous risk, so it is set aside rather than appended to it.
+            units[following].role = "dropped"
+            following += 1
         while following < len(units) and units[following].role in ("label", "dropped"):
             following += 1
         if following < len(units) and units[following].role == "risk":
             unit.role = "category"
+        elif caps_group:
+            unit.role = "dropped"  # a group title with no risk under it, e.g. the section's own "RISK FACTORS."
         elif promote_leading_labels and not any(u.role == "risk" for u in units[:position]):
             # "Supply and Demand" opening the section with its own paragraph, before any risk, is a risk
             # with that title; left as a label its text would fall into the preamble and be lost. After

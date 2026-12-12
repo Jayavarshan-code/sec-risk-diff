@@ -650,3 +650,42 @@ def test_a_colon_makes_a_lead_in_a_heading_even_when_the_text_after_it_is_lower_
 def test_without_a_colon_a_lower_case_continuation_means_it_is_not_a_heading():
     seg = parse(relaxed_filing(CHEVRON, lower_case_remainder))[3]
     assert len(seg.risks) <= 1
+
+
+# --- run-in layout: "RISK FACTORS." is a capitalised heading run into its first sentence (GE) ---
+
+_S = "Our results could be materially affected if this risk occurs in one of the markets where we operate and sell. "
+
+
+def _runin_filing() -> str:
+    def risk(i):
+        return f"<p><b><i>Risk number {i} could harm our results.</i></b> {_S * 3}</p>"
+
+    body = (
+        "<p>Some business text.</p>"
+        "<p>RISK FACTORS. Our business is subject to many risks, described below, that could affect us.</p>"
+        "<p><b>STRATEGIC RISKS.</b></p><p>The following strategic intro sentence is not a risk.</p>"
+        + "".join(risk(i) for i in range(6))
+        + "<p><b>OPERATIONAL RISKS.</b></p><p>Operational intro sentence is not a risk either.</p>"
+        + "".join(risk(i) for i in range(6, 12))
+        + "<p><b>2019 Form 10-K 12</b></p>"
+        + "<p>LEGAL PROCEEDINGS. We are party to proceedings. " + _S * 10 + "</p>"
+    )
+    return f"<html><body>{body}</body></html>"
+
+
+def test_run_in_risk_factors_heading_is_found_and_stops_at_the_next_run_in_title():
+    html = _runin_filing()
+    item = extract_item_1a(html_to_text(html))
+    assert item.status == "found" and "run-in" in item.detail
+    assert "LEGAL PROCEEDINGS" not in item.text and "Risk number 11" in item.text
+
+
+def test_caps_category_labels_group_risks_and_their_intros_and_page_footers_are_dropped():
+    html = _runin_filing()
+    seg = segment_item_1a(html_to_lines(html), extract_item_1a(html_to_text(html)))
+    assert seg.categories == ["STRATEGIC RISKS.", "OPERATIONAL RISKS."]
+    assert len(seg.risks) == 12
+    assert [r.category for r in seg.risks] == ["STRATEGIC RISKS."] * 6 + ["OPERATIONAL RISKS."] * 6
+    everything = " ".join(r.heading + " " + r.body for r in seg.risks)
+    assert "intro sentence" not in everything and "Form 10-K" not in everything

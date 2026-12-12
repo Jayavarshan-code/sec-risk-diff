@@ -44,6 +44,15 @@ _XREF_END = re.compile(
     r"|financial\s+statements\s+and\s+supplementary\s+data|selected\s+financial\s+data)\b[^\n]{0,60}$",
     re.IGNORECASE | re.MULTILINE,
 )
+# General Electric heads its sections in capitals and runs the heading into the first sentence:
+# "RISK FACTORS. The following discussion ..." ... "LEGAL PROCEEDINGS. Refer to ...". Case matters here:
+# the capitals are what tell the heading from the words "risk factors" in ordinary sentences.
+_RUNIN_START = re.compile(r"^RISK FACTORS\.[ \t]+\S", re.MULTILINE)
+_RUNIN_END = re.compile(
+    r"^(?:UNRESOLVED STAFF COMMENTS|PROPERTIES|LEGAL PROCEEDINGS|CYBERSECURITY|MINE SAFETY DISCLOSURES|OTHER INFORMATION"
+    r"|MANAGEMENT.S DISCUSSION AND ANALYSIS|CONTROLS AND PROCEDURES)\.[ \t]+\S",
+    re.MULTILINE,
+)
 MAX_XREF_CHARS = 400_000  # a "Risk Factors" line near the front of a document must not swallow the whole filing
 _POINTER = re.compile(r"incorporated|by\s+reference|can\s+be\s+found|see\s+|refer", re.IGNORECASE)
 
@@ -73,6 +82,18 @@ def _cross_reference_span(text: str) -> tuple[int, int] | None:
     return best
 
 
+def _run_in_span(text: str) -> tuple[int, int] | None:
+    """A capitalised "RISK FACTORS." run-in heading to the next capitalised run-in section title."""
+    best: tuple[int, int] | None = None
+    for start in _RUNIN_START.finditer(text):
+        end = _RUNIN_END.search(text, start.end())
+        if end is None or not MIN_SECTION_CHARS <= end.start() - start.start() <= MAX_XREF_CHARS:
+            continue
+        if best is None or end.start() - start.start() > best[1] - best[0]:
+            best = (start.start(), end.start())
+    return best
+
+
 def extract_item_1a(text: str) -> Item1A:
     primary = _extract_standard(text)
     if primary.status == "found":
@@ -82,6 +103,11 @@ def extract_item_1a(text: str) -> Item1A:
         start, end = span
         return Item1A("found", text[start:end], start, end,
                       f"cross-reference layout: located by its 'Risk Factors' heading, {end - start} chars")
+    span = _run_in_span(text)
+    if span is not None and primary.status == "not_found":
+        start, end = span
+        return Item1A("found", text[start:end], start, end,
+                      f"run-in layout: located by its capitalised 'RISK FACTORS.' heading, {end - start} chars")
     return primary
 
 
