@@ -1,6 +1,8 @@
 """How a question becomes a list of passages: the choices that sit in front of retrieve.py.
 
-* mode      vector (default, best on our question set), keyword, or hybrid (reciprocal rank fusion).
+* mode      auto (default: chosen per question), vector, keyword, or hybrid (reciprocal rank fusion).
+            auto sends a question phrased as a question to vector and anything else (a pasted sentence,
+            a few keywords) to hybrid; with no embedder it falls back to keyword. See choose_mode.
 * filing    all filings, the latest per company, the one before it, or one year. A question can ask
             for it in words ("in the latest 10-K"), and the --filing option overrides the words.
 * companies a question that names two or three companies gets passages from each, so one company's
@@ -18,9 +20,22 @@ import numpy as np
 from pgvector.psycopg import register_vector
 
 from . import retrieve
+from .embed import EmbeddingError
 from .retrieve import Hit
 
-MODES = ("vector", "keyword", "hybrid")
+MODES = ("auto", "vector", "keyword", "hybrid")
+_QUESTION_START = re.compile(
+    r"(what|how|why|could|can|does|do|is|are|will|which|who|when|where|compare|if|should|would|might)\b", re.I)
+
+
+def choose_mode(question: str) -> str:
+    """vector for a question asked as a question, hybrid for a statement or keywords.
+
+    Measured on two question sets (docs/RAG_QUALITY.md): questions put in plain words were found best
+    by vector search (hit@1 0.83 vs 0.72 hybrid, 0.55 keyword); sentences and phrases lifted from a
+    filing were found best by keyword-aware search (hybrid 0.65, keyword 0.66, vector 0.59)."""
+    q = question.strip()
+    return "vector" if q.endswith("?") or _QUESTION_START.match(q) else "hybrid"
 _YEAR = re.compile(r"\b(20\d\d)\b")
 _LATEST = re.compile(r"\b(latest|most recent|newest|current|this year'?s?|this year)\b", re.I)
 _PREVIOUS = re.compile(r"\b(previous|prior|earlier|last year'?s?|last year)\b", re.I)
@@ -55,6 +70,32 @@ def mentioned_companies(question: str, companies: Sequence[tuple]) -> list[str]:
         if positions:
             found.append((min(positions), cik))
     return [cik for _, cik in sorted(found)]
+
+
+_SUBJECT_VERBS = (r"say|said|says|disclose\w*|report\w*|mention\w*|state\w*|describe\w*|warn\w*|discuss\w*|identify|identif\w+|cite\w*|note\w*|"
+                  r"flag\w*|highlight\w*|acknowledge\w*|list\w*")
+_SUBJECT = re.compile(
+    rf"\b(?:does|did|do|has|have|will|would)\s+((?:[A-Z][\w&.-]*)(?:\s+[A-Z][\w&.-]*){{0,2}})\s+(?:{_SUBJECT_VERBS})\b"
+    r"|\b([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,2})['\u2019]s\s+(?:10-?K|risk|filing|annual)")
+_NOT_A_COMPANY = {"the", "this", "that", "these", "those", "management", "company", "companies", "its", "their", "item", "sec",
+                  "form", "filing", "filings", "it", "they", "he", "she", "we", "you", "i", "any", "each", "every", "all", "anyone", "who"}
+
+
+def unknown_subject(question: str, companies: Sequence[tuple]) -> str | None:
+    """The company a question asks about ("What does Peloton say ...") when we hold none of that name.
+
+    Without this, a question about a company we do not have is answered from other companies' filings:
+    the quotes are real, and the answer is still about the wrong company. Only a capitalised subject of
+    a verb like say/disclose/report counts, and only when no loaded company is named, so a topic such as
+    "the Federal Reserve" or "GDPR" is never taken for a missing company."""
+    if mentioned_companies(question, companies):
+        return None
+    for match in _SUBJECT.finditer(question):
+        name = next(g for g in match.groups() if g)
+        if name.split()[0].lower() in _NOT_A_COMPANY or mentioned_companies(name, companies):
+            continue
+        return name
+    return None
 
 
 def parse_filing_hint(question: str) -> str | None:
@@ -179,7 +220,7 @@ def expand_hits(conn, hits: Sequence[Hit], processed_dir, *, max_chars: int = 60
 class Searcher:
     """Callable `(question, k, ticker=None) -> hits` used by ask and chat."""
 
-    def __init__(self, conn, embedder, recipe: str, *, mode: str = "vector", filing: str = "all",
+    def __init__(self, conn, embedder, recipe: str, *, mode: str = "auto", filing: str = "all",
                  rerank: bool = False, lam: float = 0.7, pool_factor: int = 3,
                  embed: Callable[[str], np.ndarray] | None = None, expand: int = 0, processed_dir=None):
         if mode not in MODES:
@@ -194,26 +235,44 @@ class Searcher:
         return [r[0] for r in self.conn.execute(
             "SELECT cik FROM companies WHERE upper(ticker) = upper(%s)", (ticker,))]
 
-    def _run(self, question, qv, k, ciks, accessions):
-        if self.mode == "keyword":
+    def _query_vector(self, question):
+        """(mode to use, query vector or None). In auto mode, an unreachable embedder means keyword search."""
+        mode = choose_mode(question) if self.mode == "auto" else self.mode
+        if mode == "keyword" and not self.rerank:
+            return mode, None
+        try:
+            return mode, np.asarray(self._embed(question), dtype=np.float32)
+        except EmbeddingError:
+            if self.mode != "auto":
+                raise
+            return "keyword", None
+
+    def _run(self, question, qv, k, ciks, accessions, mode=None):
+        mode = mode or self.mode
+        if mode == "keyword":
             return retrieve.keyword_search(self.conn, question, k=k, ciks=ciks, accessions=accessions)
-        if self.mode == "hybrid":
+        if mode == "hybrid":
             return retrieve.hybrid_search(self.conn, question, qv, self.recipe, k=k, ciks=ciks, accessions=accessions)
         return retrieve.vector_search(self.conn, qv, self.recipe, k=k, ciks=ciks, accessions=accessions)
 
     def in_filings(self, question: str, k: int, accessions: list[str]) -> list[Hit]:
         """The best passages inside the given filings only (no company or filing detection)."""
-        qv = np.asarray(self._embed(question), dtype=np.float32) if (self.mode != "keyword") else None
+        mode, qv = self._query_vector(question)
         try:
-            return self._run(question, qv, k, None, list(accessions))[:k]
+            return self._run(question, qv, k, None, list(accessions), mode)[:k]
         finally:
             self.conn.commit()
 
     def __call__(self, question: str, k: int, ticker: str | None = None) -> list[Hit]:
-        qv = np.asarray(self._embed(question), dtype=np.float32) if (self.mode != "keyword" or self.rerank) else None
-        scope = []
+        mode, qv = self._query_vector(question)
+        scope = [f"{mode} search"] if self.mode == "auto" else []
         try:
             ciks = None
+            if not ticker:
+                missing = unknown_subject(question, self.conn.execute("SELECT cik, ticker, name FROM companies WHERE ticker IS NOT NULL").fetchall())
+                if missing:
+                    self.last_scope = f"no filings loaded for {missing}"
+                    return []
             if ticker:
                 ciks = self._ciks_for_ticker(ticker)
                 scope.append(ticker.upper())
@@ -226,13 +285,13 @@ class Searcher:
             if len(named) >= 2:
                 scope.append("balanced across " + ", ".join(
                     next(t for c, t, _ in companies if c == cik) for cik in named))
-                lists = [self._run(question, qv, fetch, [cik], select_accessions(self.conn, [cik], spec)) for cik in named]
+                lists = [self._run(question, qv, fetch, [cik], select_accessions(self.conn, [cik], spec), mode) for cik in named]
                 hits = balance(lists, fetch)
             else:
                 use = named or ciks
                 if named:
                     scope.append(next(t for c, t, _ in companies if c == named[0]))
-                hits = self._run(question, qv, fetch, use, select_accessions(self.conn, use, spec))
+                hits = self._run(question, qv, fetch, use, select_accessions(self.conn, use, spec), mode)
             if self.rerank and hits:
                 hits = mmr(hits, fetch_vectors(self.conn, [h.chunk_id for h in hits], self.recipe), qv, k, self.lam)
             self.last_scope = ", ".join(scope)

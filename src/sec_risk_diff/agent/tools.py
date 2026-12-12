@@ -158,7 +158,7 @@ class DbToolbox:
             return None
         cik, date, company, ticker, idx, category, heading, start, end = row
         end = min(end, start + MAX_PASSAGE_CHARS)  # an exact slice, cut to a size the prompt can carry
-        return Hit(0, accession, cik, date, company, ticker, idx, category, heading, start, end, full[start:end], 1.0, "change")
+        return Hit(0, accession, cik, date, company, ticker, idx, category, heading, start, end, full[start:end], 1.0, "change", risk_start=start)
 
     def changed_passages(self, old_accession: str, old_index: int, new_accession: str, new_index: int, max_chars: int) -> list[Hit]:
         """The new risk's stretch with the most changed wording, then the matching stretch of the old risk."""
@@ -172,7 +172,7 @@ class DbToolbox:
         for row, accession, full, base, a, b in ((new_row, new_accession, new_full, n_start, ns, ne), (old_row, old_accession, old_full, o_start, os_, oe)):
             cik, date, company, ticker, idx, category, heading = row[:7]
             out.append(Hit(0, accession, cik, date, company, ticker, idx, category, heading, base + a, base + b,
-                           full[base + a:base + b], 1.0, "change"))
+                           full[base + a:base + b], 1.0, "change", risk_start=row[7]))
         return out
 
 

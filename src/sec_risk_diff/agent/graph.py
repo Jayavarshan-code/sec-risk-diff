@@ -89,7 +89,7 @@ def build_graph(toolbox: Toolbox, llm: LLM, *, k: int = 4, max_retries: int = MA
         return {"intent": r.intent, "ciks": r.ciks, "trace": [f"route: {r.intent} ({r.reason})"]}
 
     def after_route(state: AgentState) -> str:
-        return {router.SMALLTALK_INTENT: "smalltalk", router.FILINGS_INFO: "filings", router.REFUSE: "refuse_route",
+        return {router.SMALLTALK_INTENT: "smalltalk", router.FILINGS_INFO: "filings", router.REFUSE: "refuse_route", router.UNKNOWN_COMPANY: "unknown_company",
                 router.CLARIFY: "clarify", router.COMPARE_YEARS: "changes", router.COMPARE_MULTI: "changes"}.get(state["intent"], "retrieve")
 
     def clarify_node(state: AgentState) -> dict:
@@ -102,6 +102,12 @@ def build_graph(toolbox: Toolbox, llm: LLM, *, k: int = 4, max_retries: int = MA
 
     def smalltalk_node(state: AgentState) -> dict:
         return {"text": SMALLTALK.get(state["question"].lower().strip(" .!?"), "OK."), "trace": ["smalltalk: fixed reply"]}
+
+    def unknown_company_node(state: AgentState) -> dict:
+        name = next((t.split("(", 1)[1].rstrip(")") for t in state.get("trace", []) if t.startswith("route: unknown_company")), "that company")
+        examples = [t for _, t, _ in toolbox.companies()[:3] if t]
+        return _refuse(state, f"I have no filings for {name}, so I cannot say what it reports. Ask \"which companies do you have?\" for the list"
+                              + (f" (for example {', '.join(examples)})." if examples else "."), llm)
 
     def refuse_route_node(state: AgentState) -> dict:
         return _refuse(state, "I can only answer a non-empty question of reasonable length about the filings.", llm)
@@ -227,13 +233,13 @@ def build_graph(toolbox: Toolbox, llm: LLM, *, k: int = 4, max_retries: int = MA
         return {"retries": state.get("retries", 0) + 1, "trace": [f"repair: retry {state.get('retries', 0) + 1} of {max_retries}"]}
 
     g = StateGraph(AgentState)
-    for name, fn in (("route", route_node), ("smalltalk", smalltalk_node), ("filings", filings_node), ("refuse_route", refuse_route_node), ("clarify", clarify_node),
+    for name, fn in (("route", route_node), ("smalltalk", smalltalk_node), ("filings", filings_node), ("refuse_route", refuse_route_node), ("unknown_company", unknown_company_node), ("clarify", clarify_node),
                      ("retrieve", retrieve_node), ("changes", changes_node), ("answer", answer_node), ("verify", verify_node),
                      ("repair", repair_node)):
         g.add_node(name, fn)
     g.add_edge(START, "route")
-    g.add_conditional_edges("route", after_route, ["smalltalk", "filings", "refuse_route", "clarify", "changes", "retrieve"])
-    for terminal in ("smalltalk", "filings", "refuse_route", "clarify"):
+    g.add_conditional_edges("route", after_route, ["smalltalk", "filings", "refuse_route", "unknown_company", "clarify", "changes", "retrieve"])
+    for terminal in ("smalltalk", "filings", "refuse_route", "unknown_company", "clarify"):
         g.add_edge(terminal, END)
     g.add_conditional_edges("retrieve", after_prep, ["answer", END])
     g.add_conditional_edges("changes", after_prep, ["answer", END])

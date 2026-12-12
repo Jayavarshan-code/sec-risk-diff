@@ -154,8 +154,15 @@ def check_claims(data: dict, hits: list[Hit]) -> list[Claim]:
                     hit, check, note = other, again, f"cited [{passage}] but the quote is in [{number}]"
                     passage = number
                     break
-        start = hit.start + check.start if check.verified else None
-        end = hit.start + check.end if check.verified else None
+        base = hit.start
+        if not check.verified and check.reason == NOT_FOUND and hit.risk_start is not None:
+            # The prompt shows each risk's title above its passage. A quote from that title is real
+            # filing text: the title sits at the risk's start, so check it there, at its own offset.
+            title = verify_quote(quote, hit.heading, 0, len(hit.heading))
+            if title.verified:
+                check, base, note = title, hit.risk_start, "quoted from the risk's title"
+        start = base + check.start if check.verified else None
+        end = base + check.end if check.verified else None
         claims.append(Claim(text, passage, quote, check.verified, start, end, hit.accession, note))
     return claims
 

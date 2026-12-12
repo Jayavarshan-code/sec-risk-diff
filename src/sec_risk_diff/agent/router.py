@@ -12,6 +12,7 @@ Intents:
 - cross_company:  two or more companies named, no change words
 - clarify:        a question about change with no company named and no topic: ask which company
 - lookup:         everything else about the filings
+- unknown_company: asks what a company we do not hold says (refused, never answered from others)
 - refuse:         empty, or too long to be a question
 """
 
@@ -21,10 +22,10 @@ import re
 from dataclasses import dataclass
 
 from ..chat import MAX_QUESTION_CHARS, SMALLTALK
-from ..search import mentioned_companies
+from ..search import mentioned_companies, unknown_subject
 
-SMALLTALK_INTENT, FILINGS_INFO, COMPARE_YEARS, COMPARE_MULTI, CROSS_COMPANY, CLARIFY, LOOKUP, REFUSE = (
-    "smalltalk", "filings_info", "compare_years", "compare_multi", "cross_company", "clarify", "lookup", "refuse")
+SMALLTALK_INTENT, FILINGS_INFO, COMPARE_YEARS, COMPARE_MULTI, CROSS_COMPANY, CLARIFY, LOOKUP, REFUSE, UNKNOWN_COMPANY = (
+    "smalltalk", "filings_info", "compare_years", "compare_multi", "cross_company", "clarify", "lookup", "refuse", "unknown_company")
 
 _INFO = re.compile(
     r"\b(?:which|what)\s+(?:filings?|companies|10-?ks?|years|tickers)\b|\bdo you have\b|\bhow many\s+(?:filings?|companies)\b"
@@ -69,6 +70,8 @@ def route(question: str, companies: list[tuple], default_cik: str | None = None)
     if _INFO.search(q):
         return Route(FILINGS_INFO, reason="asks what is loaded")
     named = tuple(mentioned_companies(q, companies))
+    if not named and not default_cik and (missing := unknown_subject(q, companies)):
+        return Route(UNKNOWN_COMPANY, reason=missing)
     ciks = named or ((default_cik,) if default_cik else ())
     if len(named) >= 2 and _CHANGE.search(q):
         return Route(COMPARE_MULTI, named, f"asks what changed, {len(named)} companies named")

@@ -213,3 +213,51 @@ def test_a_hit_with_no_risk_row_or_no_file_is_left_alone(tmp_path):
     h = _chunk_hit(1, "A-1", 0, 5, 9, "abcd")
     assert expand_hits(_SpanConn({}), [h], tmp_path)[0] is h
     assert expand_hits(_SpanConn({("A-1", 0): (0, 100)}), [h], tmp_path)[0] is h
+
+
+# --- auto mode: the mode follows the shape of the question ---
+
+def test_choose_mode_sends_questions_to_vector_and_statements_or_keywords_to_hybrid():
+    from sec_risk_diff.search import choose_mode
+    assert choose_mode("What could happen if tariffs rise?") == "vector"
+    assert choose_mode("tariffs on imported components?") == "vector"      # a question mark is enough
+    assert choose_mode("  how does the company manage currency risk") == "vector"
+    assert choose_mode("goodwill impairment charge") == "hybrid"
+    assert choose_mode("We incurred approximately $800 million in inventory charges in 2025.") == "hybrid"
+
+
+def _searcher(mode, embed):
+    from sec_risk_diff.search import Searcher
+    return Searcher(None, None, "recipe", mode=mode, embed=embed)
+
+
+def test_auto_falls_back_to_keyword_when_the_embedder_is_unreachable_but_a_fixed_mode_does_not():
+    import pytest
+    from sec_risk_diff.embed import EmbeddingError
+
+    def down(_):
+        raise EmbeddingError("no embedder")
+
+    assert _searcher("auto", down)._query_vector("What are the risks?") == ("keyword", None)
+    with pytest.raises(EmbeddingError):
+        _searcher("vector", down)._query_vector("What are the risks?")
+
+
+def test_auto_embeds_the_question_only_when_it_needs_a_vector():
+    import numpy as np
+    seen = []
+    s = _searcher("auto", lambda q: seen.append(q) or np.zeros(3))
+    mode, qv = s._query_vector("What are the risks?")
+    assert mode == "vector" and qv is not None and seen == ["What are the risks?"]
+    assert _searcher("keyword", lambda q: 1 / 0)._query_vector("tariffs") == ("keyword", None)
+
+
+def test_unknown_subject_finds_only_a_missing_company_that_is_the_subject_of_a_verb():
+    from sec_risk_diff.search import unknown_subject
+    held = [("1", "AAPL", "Apple Inc."), ("2", "MSFT", "Microsoft Corp")]
+    assert unknown_subject("What does Peloton say about its treadmill suppliers?", held) == "Peloton"
+    assert unknown_subject("Peloton's 10-K risks?", held) == "Peloton"
+    for ok in ("What does Apple say about tariffs?", "What does the Federal Reserve say about rates?",
+               "How could GDPR affect the company?", "What does management say about tariffs?",
+               "Does Peloton say more than Apple about tariffs?"):  # a held company is named: search runs as usual
+        assert unknown_subject(ok, held) is None

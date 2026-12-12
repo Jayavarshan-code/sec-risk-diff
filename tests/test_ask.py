@@ -168,3 +168,22 @@ def test_the_same_heading_for_different_companies_stays_separate():
 def test_long_quotes_are_cut_with_a_marker_and_short_ones_are_untouched():
     assert ask.format_quote("short quote") == "short quote"
     assert ask.format_quote("x " * 200).endswith("…") and len(ask.format_quote("x " * 200)) <= 160
+
+
+TITLE = "Currency swings can reduce the reported value of our overseas revenue."
+
+
+def test_a_quote_from_the_risk_title_is_verified_at_the_titles_offset():
+    h = replace(hit(P2, 5000, heading=TITLE), risk_start=4000)  # passage is a later chunk of the risk
+    claims = ask.check_claims({"claims": [{"text": "t", "passage": 1, "quote": TITLE}]}, [h])
+    c = claims[0]
+    assert c.verified and (c.start, c.end) == (4000, 4000 + len(TITLE))
+    assert "title" in c.reason
+
+
+def test_a_title_quote_needs_the_exact_title_and_a_known_risk_start():
+    h = replace(hit(P2, 5000, heading=TITLE), risk_start=4000)
+    altered = TITLE.replace("reduce", "wipe out")
+    assert not ask.check_claims({"claims": [{"text": "t", "passage": 1, "quote": altered}]}, [h])[0].verified
+    no_start = hit(P2, 5000, heading=TITLE)  # risk_start unknown: no offset can be proved
+    assert not ask.check_claims({"claims": [{"text": "t", "passage": 1, "quote": TITLE}]}, [no_start])[0].verified

@@ -469,3 +469,18 @@ def test_one_company_with_a_lot_of_text_cannot_crowd_out_the_other():
     prompt = model.calls[0][1]
     assert "Copilot output liability" in prompt
     assert len(prompt) // 4 < 6500  # Apple is held to half the 9,000-token budget; without a share it would take it all
+
+
+# ------------------------------------------------- a company we do not hold is not answered from others
+
+def test_a_question_about_a_company_we_do_not_hold_is_refused_without_search_or_model():
+    model, box = Model(), Box(hits=[hit(TARIFFS)])
+    out = Agent(box, model).run("What does Peloton say about its treadmill suppliers?")
+    assert out.answer.status == asking.REFUSED and model.calls == []
+    assert "Peloton" in out.answer.answer and "no filings" in out.answer.answer.lower()
+    assert out.answer.intent == router.UNKNOWN_COMPANY
+
+
+def test_a_known_company_or_a_session_company_is_never_taken_for_a_missing_one():
+    assert router.route("What does Apple say about tariffs?", Box().companies()).intent != router.UNKNOWN_COMPANY
+    assert router.route("What does Peloton say about tariffs?", Box().companies(), default_cik="111").intent != router.UNKNOWN_COMPANY

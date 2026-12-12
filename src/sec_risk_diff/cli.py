@@ -322,7 +322,15 @@ def _answer_eval(args: argparse.Namespace) -> int:
     with conn:
         searcher = searching.Searcher(conn, embedder, recipe, mode=args.mode, filing=args.filing, rerank=args.rerank, expand=args.expand)
 
+        if args.agent:
+            from sec_risk_diff.agent.graph import Agent
+            from sec_risk_diff.agent.session import AgentSession
+            from sec_risk_diff.agent.tools import DbToolbox
+            agent = Agent(DbToolbox(conn, searcher, config.PROCESSED_DIR), llm, k=args.k)
+
         def new_session(ticker):
+            if args.agent:
+                return AgentSession(llm, lambda q, k: [], k=args.k, history_turns=args.history, ticker=ticker, searcher=searcher, agent=agent)
             session = chatting.ChatSession(llm, lambda q, k: [], k=args.k, history_turns=args.history, ticker=ticker, searcher=searcher)
             session.search = lambda question, k: searcher(question, k, session.ticker)
             return session
@@ -848,9 +856,10 @@ def main(argv: list[str] | None = None) -> int:
     ans.add_argument("-k", type=int, default=4)
     ans.add_argument("--history", type=int, default=3)
     ans.add_argument("--recipe", default="nomic+prefix+header")
-    ans.add_argument("--mode", choices=searching.MODES, default="vector")
+    ans.add_argument("--mode", choices=searching.MODES, default="auto")
     ans.add_argument("--filing", default="all")
     ans.add_argument("--rerank", action="store_true")
+    ans.add_argument("--agent", action="store_true", help="answer through the LangGraph agent instead of the plain ask pipeline")
     ans.add_argument("--expand", type=int, default=0, metavar="CHARS", help="widen each passage toward its whole risk, up to CHARS characters (0 = off)")
     ans.add_argument("--out", help="write per-case results as JSON")
     ans.set_defaults(func=_answer_eval)
@@ -876,7 +885,7 @@ def main(argv: list[str] | None = None) -> int:
     agent_cmd.add_argument("-k", type=int, default=4)
     agent_cmd.add_argument("--history", type=int, default=3)
     agent_cmd.add_argument("--recipe", default="nomic+prefix+header")
-    agent_cmd.add_argument("--mode", choices=searching.MODES, default="vector")
+    agent_cmd.add_argument("--mode", choices=searching.MODES, default="auto")
     agent_cmd.add_argument("--filing", default="all")
     agent_cmd.add_argument("--rerank", action="store_true")
     agent_cmd.add_argument("--expand", type=int, default=0, metavar="CHARS")
@@ -916,7 +925,7 @@ def main(argv: list[str] | None = None) -> int:
     askp.add_argument("--model", default="qwen3:8b")
     askp.add_argument("--num-ctx", type=int, default=16384, help="model context window; smaller is faster")
     askp.add_argument("--recipe", default="nomic+prefix+header")
-    askp.add_argument("--mode", choices=searching.MODES, default="vector", help="vector (default; best on our questions), keyword, or hybrid")
+    askp.add_argument("--mode", choices=searching.MODES, default="auto", help="auto (default: vector for a question, hybrid for a statement or keywords, keyword if no embedder), vector, keyword, or hybrid")
     askp.add_argument("--filing", default="all", help="all, latest, previous, or a year such as 2025 (default: all, or what the question says)")
     askp.add_argument("--rerank", action="store_true", help="drop near-duplicate passages (off by default; did not help in our tests)")
     askp.add_argument("--expand", type=int, default=0, metavar="CHARS", help="widen each passage toward its whole risk, up to CHARS characters (0 = off)")
@@ -933,7 +942,7 @@ def main(argv: list[str] | None = None) -> int:
     chat_cmd.add_argument("-k", type=int, default=4, help="passages to give the model")
     chat_cmd.add_argument("--history", type=int, default=3, help="earlier turns used to understand a follow-up (0 turns it off)")
     chat_cmd.add_argument("--recipe", default="nomic+prefix+header")
-    chat_cmd.add_argument("--mode", choices=searching.MODES, default="vector", help="vector (default; best on our questions), keyword, or hybrid")
+    chat_cmd.add_argument("--mode", choices=searching.MODES, default="auto", help="auto (default: vector for a question, hybrid for a statement or keywords, keyword if no embedder), vector, keyword, or hybrid")
     chat_cmd.add_argument("--filing", default="all", help="all, latest, previous, or a year such as 2025 (default: all, or what the question says)")
     chat_cmd.add_argument("--rerank", action="store_true", help="drop near-duplicate passages (off by default; did not help in our tests)")
     chat_cmd.add_argument("--expand", type=int, default=0, metavar="CHARS", help="widen each passage toward its whole risk, up to CHARS characters (0 = off)")

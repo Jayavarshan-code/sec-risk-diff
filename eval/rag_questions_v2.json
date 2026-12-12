@@ -1,0 +1,1483 @@
+{
+ "description": "Hand set (30) plus paraphrased questions written by Claude from sampled risks across companies; gold = the risk it was written from, plus the same-heading risk in the company's other filing. Questions avoid the risk's own wording.",
+ "labeller": "hand (30) + Claude (paraphrased, by construction)",
+ "questions": [
+  {
+   "id": "apple-tariffs",
+   "question": "How could tariffs and trade disputes affect the company?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 1
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 1
+    }
+   ]
+  },
+  {
+   "id": "apple-outsourcing",
+   "question": "What risks come from relying on outsourcing partners to manufacture products?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 4
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 4
+    }
+   ]
+  },
+  {
+   "id": "apple-components",
+   "question": "Can the company obtain enough components in sufficient quantities?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 5
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 5
+    }
+   ]
+  },
+  {
+   "id": "apple-cyber",
+   "question": "How could cybersecurity incidents or data breaches harm the company?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 14
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 14
+    }
+   ]
+  },
+  {
+   "id": "apple-dollar",
+   "question": "How does the strength of the U.S. dollar affect financial results?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 22
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 23
+    }
+   ]
+  },
+  {
+   "id": "apple-tax",
+   "question": "What is the company worried about regarding changes in taxes?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 25
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 26
+    }
+   ]
+  },
+  {
+   "id": "apple-ai",
+   "question": "Does the company face risks from artificial intelligence?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 16
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 6
+    }
+   ]
+  },
+  {
+   "id": "apple-developers",
+   "question": "What risks come from depending on third-party software developers?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 9
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 9
+    }
+   ]
+  },
+  {
+   "id": "apple-talent",
+   "question": "How could losing key employees affect the company?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 11
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 11
+    }
+   ]
+  },
+  {
+   "id": "apple-scrutiny",
+   "question": "What regulatory and political scrutiny does the technology industry face?",
+   "cik": "0000320193",
+   "gold": [
+    {
+     "accession": "0000320193-25-000079",
+     "idx": 19
+    },
+    {
+     "accession": "0000320193-26-000026",
+     "idx": 20
+    }
+   ]
+  },
+  {
+   "id": "msft-competition",
+   "question": "How does intense competition affect the business?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 0
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 0
+    }
+   ]
+  },
+  {
+   "id": "msft-cloud-ai",
+   "question": "What risks come with the heavy investment in cloud and AI?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 1
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 1
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 2
+    }
+   ]
+  },
+  {
+   "id": "msft-ai-use",
+   "question": "What could go wrong with how AI is developed and used, such as reputational harm or liability?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 9
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 10
+    }
+   ]
+  },
+  {
+   "id": "msft-cyber",
+   "question": "How could cyberattacks and security vulnerabilities harm the company?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 4
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 5
+    }
+   ]
+  },
+  {
+   "id": "msft-privacy",
+   "question": "What are the risks around misuse or disclosure of personal data?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 5
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 6
+    }
+   ]
+  },
+  {
+   "id": "msft-ip-claims",
+   "question": "Could other companies claim that the products infringe their patents?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 17
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 20
+    }
+   ]
+  },
+  {
+   "id": "msft-government",
+   "question": "What uncertainties come from selling to government customers?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 14
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 17
+    }
+   ]
+  },
+  {
+   "id": "msft-infrastructure",
+   "question": "What outage or capacity problems could the company experience in its infrastructure?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 10
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 11
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 13
+    }
+   ]
+  },
+  {
+   "id": "msft-catastrophe",
+   "question": "How could natural disasters or geopolitical conditions disrupt the business?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 20
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 23
+    }
+   ]
+  },
+  {
+   "id": "msft-tax",
+   "question": "Is there a risk of additional tax liabilities?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 15
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 18
+    }
+   ]
+  },
+  {
+   "id": "jpm-cyber",
+   "question": "How could a successful cyber attack affect the bank and its customers?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 21
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 23
+    }
+   ]
+  },
+  {
+   "id": "jpm-ratings",
+   "question": "What happens to funding costs if the credit rating is downgraded?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 18
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 19
+    }
+   ]
+  },
+  {
+   "id": "jpm-rates",
+   "question": "How might changes in interest rates affect earnings?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 11
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 12
+    }
+   ]
+  },
+  {
+   "id": "jpm-climate",
+   "question": "What does the bank say about climate change?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 33
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 36
+    }
+   ]
+  },
+  {
+   "id": "jpm-conduct",
+   "question": "How could misconduct by employees lead to litigation or regulatory action?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 34
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 37
+    }
+   ]
+  },
+  {
+   "id": "jpm-resolution",
+   "question": "What happens to holders of debt and equity if the holding company enters resolution?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 6
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 7
+    }
+   ]
+  },
+  {
+   "id": "jpm-conflicts",
+   "question": "What are the risks of conflicts of interest and failing fiduciary duties?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 36
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 39
+    }
+   ]
+  },
+  {
+   "id": "jpm-war",
+   "question": "What risks come from war or hostilities between countries?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 37
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 40
+    }
+   ]
+  },
+  {
+   "id": "jpm-subsidiaries",
+   "question": "Why does the parent company depend on its subsidiaries for funding?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 17
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 18
+    }
+   ]
+  },
+  {
+   "id": "jpm-vendors",
+   "question": "What risks come from using vendors and third-party service providers?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0000019617-25-000270",
+     "idx": 27
+    },
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 29
+    }
+   ]
+  },
+  {
+   "id": "csco-p0",
+   "question": "Could unrest or downturns in a particular foreign market hurt the company's sales?",
+   "cik": "0000858877",
+   "gold": [
+    {
+     "accession": "0000858877-26-000132",
+     "idx": 18
+    }
+   ]
+  },
+  {
+   "id": "dis-p1",
+   "question": "How might a weak economy and recessions reduce the company's earnings?",
+   "cik": "0001744489",
+   "gold": [
+    {
+     "accession": "0001744489-25-000155",
+     "idx": 0
+    },
+    {
+     "accession": "0001744489-26-000066",
+     "idx": 0
+    }
+   ]
+  },
+  {
+   "id": "msft-p2",
+   "question": "What if the company's software has flaws that expose users to attacks or privacy problems?",
+   "cik": "0000789019",
+   "gold": [
+    {
+     "accession": "0000950170-25-100235",
+     "idx": 8
+    },
+    {
+     "accession": "0001193125-26-323660",
+     "idx": 9
+    }
+   ]
+  },
+  {
+   "id": "adbe-p3",
+   "question": "Could the company be blamed or sued over how its artificial intelligence features behave?",
+   "cik": "0000796343",
+   "gold": [
+    {
+     "accession": "0000796343-26-000003",
+     "idx": 2
+    }
+   ]
+  },
+  {
+   "id": "orcl-p4",
+   "question": "What happens if the company's help desk for customers does not do a good job?",
+   "cik": "0001341439",
+   "gold": [
+    {
+     "accession": "0000950170-25-087926",
+     "idx": 6
+    },
+    {
+     "accession": "0001193125-26-277521",
+     "idx": 9
+    }
+   ]
+  },
+  {
+   "id": "ups-p5",
+   "question": "What dangers come from operating in many countries outside the home market?",
+   "cik": "0001090727",
+   "gold": [
+    {
+     "accession": "0001090727-25-000019",
+     "idx": 10
+    },
+    {
+     "accession": "0001628280-26-008432",
+     "idx": 10
+    }
+   ]
+  },
+  {
+   "id": "nflx-p6",
+   "question": "What could go wrong with how subscribers pay their bills?",
+   "cik": "0001065280",
+   "gold": [
+    {
+     "accession": "0001065280-25-000044",
+     "idx": 8
+    },
+    {
+     "accession": "0001065280-26-000034",
+     "idx": 8
+    }
+   ]
+  },
+  {
+   "id": "de-p7",
+   "question": "Might shortages or price swings in materials interrupt production of equipment?",
+   "cik": "0000315189",
+   "gold": [
+    {
+     "accession": "0001104659-25-122321",
+     "idx": 6
+    }
+   ]
+  },
+  {
+   "id": "meta-p8",
+   "question": "Could the company have to write down the value of acquired assets?",
+   "cik": "0001326801",
+   "gold": [
+    {
+     "accession": "0001326801-25-000017",
+     "idx": 28
+    },
+    {
+     "accession": "0001628280-26-003942",
+     "idx": 28
+    }
+   ]
+  },
+  {
+   "id": "tsla-p9",
+   "question": "Could environmental and workplace safety rules raise costs or stop the company from doing something?",
+   "cik": "0001318605",
+   "gold": [
+    {
+     "accession": "0001628280-25-003063",
+     "idx": 31
+    },
+    {
+     "accession": "0001628280-26-003952",
+     "idx": 30
+    }
+   ]
+  },
+  {
+   "id": "c-p10",
+   "question": "What are the dangers of the bank using generative AI tools?",
+   "cik": "0000831001",
+   "gold": [
+    {
+     "accession": "0000831001-26-000011",
+     "idx": 12
+    }
+   ]
+  },
+  {
+   "id": "ms-p11",
+   "question": "How could swings in financial markets and the economy hurt the firm's profits?",
+   "cik": "0000895421",
+   "gold": [
+    {
+     "accession": "0000895421-25-000304",
+     "idx": 0
+    },
+    {
+     "accession": "0000895421-26-000086",
+     "idx": 0
+    }
+   ]
+  },
+  {
+   "id": "mrk-p12",
+   "question": "How are the company's results exposed to changes in foreign currency and interest rates?",
+   "cik": "0000310158",
+   "gold": [
+    {
+     "accession": "0000310158-26-000063",
+     "idx": 15
+    },
+    {
+     "accession": "0001628280-25-007732",
+     "idx": 15
+    }
+   ]
+  },
+  {
+   "id": "amd-p13",
+   "question": "Do rules on mining of certain metals and environmental regulation add costs for the chip maker?",
+   "cik": "0000002488",
+   "gold": [
+    {
+     "accession": "0000002488-25-000012",
+     "idx": 33
+    },
+    {
+     "accession": "0000002488-26-000018",
+     "idx": 31
+    }
+   ]
+  },
+  {
+   "id": "sbux-p14",
+   "question": "Could rival coffee sellers reduce margins?",
+   "cik": "0000829224",
+   "gold": [
+    {
+     "accession": "0000829224-25-000114",
+     "idx": 19
+    },
+    {
+     "accession": "0000829224-26-000162",
+     "idx": 19
+    }
+   ]
+  },
+  {
+   "id": "mcd-p15",
+   "question": "Could changes in what the company owes in taxes hurt profits?",
+   "cik": "0000063908",
+   "gold": [
+    {
+     "accession": "0000063908-25-000012",
+     "idx": 15
+    },
+    {
+     "accession": "0000063908-26-000035",
+     "idx": 15
+    }
+   ]
+  },
+  {
+   "id": "sbux-p16",
+   "question": "What penalties might result if the company mishandles customers' personal data under privacy laws?",
+   "cik": "0000829224",
+   "gold": [
+    {
+     "accession": "0000829224-25-000114",
+     "idx": 26
+    },
+    {
+     "accession": "0000829224-26-000162",
+     "idx": 25
+    }
+   ]
+  },
+  {
+   "id": "cop-p17",
+   "question": "How reliable are the company's figures for the oil and gas it believes it can recover?",
+   "cik": "0001163165",
+   "gold": [
+    {
+     "accession": "0001163165-25-000012",
+     "idx": 4
+    },
+    {
+     "accession": "0001163165-26-000009",
+     "idx": 4
+    }
+   ]
+  },
+  {
+   "id": "mcd-p18",
+   "question": "What if restaurants' computer systems fail or get hacked?",
+   "cik": "0000063908",
+   "gold": [
+    {
+     "accession": "0000063908-26-000035",
+     "idx": 13
+    }
+   ]
+  },
+  {
+   "id": "gs-p19",
+   "question": "What happens to investors in the holding company if the bank fails and is wound down under its plan?",
+   "cik": "0000886982",
+   "gold": [
+    {
+     "accession": "0000886982-25-000005",
+     "idx": 24
+    },
+    {
+     "accession": "0000886982-26-000091",
+     "idx": 24
+    }
+   ]
+  },
+  {
+   "id": "hon-p20",
+   "question": "How could a warming planet and the laws about it affect the business?",
+   "cik": "0000773840",
+   "gold": [
+    {
+     "accession": "0000773840-25-000010",
+     "idx": 16
+    },
+    {
+     "accession": "0000773840-26-000013",
+     "idx": 16
+    }
+   ]
+  },
+  {
+   "id": "t-p21",
+   "question": "What if credit markets tighten and the company or its big customers cannot borrow?",
+   "cik": "0000732717",
+   "gold": [
+    {
+     "accession": "0000732717-25-000013",
+     "idx": 3
+    },
+    {
+     "accession": "0000732717-26-000120",
+     "idx": 3
+    }
+   ]
+  },
+  {
+   "id": "hd-p22",
+   "question": "What if shoppers and employees do not feel safe at the stores?",
+   "cik": "0000354950",
+   "gold": [
+    {
+     "accession": "0000354950-25-000085",
+     "idx": 10
+    },
+    {
+     "accession": "0001628280-26-019436",
+     "idx": 9
+    }
+   ]
+  },
+  {
+   "id": "vz-p23",
+   "question": "How might retirement and medical benefit obligations for workers weigh on profits?",
+   "cik": "0000732712",
+   "gold": [
+    {
+     "accession": "0000732712-25-000006",
+     "idx": 15
+    },
+    {
+     "accession": "0000732712-26-000007",
+     "idx": 15
+    }
+   ]
+  },
+  {
+   "id": "nke-p24",
+   "question": "What if the website and mobile app used for online shopping stop working well?",
+   "cik": "0000320187",
+   "gold": [
+    {
+     "accession": "0000320187-25-000047",
+     "idx": 14
+    },
+    {
+     "accession": "0000320187-26-000088",
+     "idx": 14
+    }
+   ]
+  },
+  {
+   "id": "crm-p25",
+   "question": "What risks come from selling to public-sector customers?",
+   "cik": "0001108524",
+   "gold": [
+    {
+     "accession": "0001108524-25-000006",
+     "idx": 22
+    },
+    {
+     "accession": "0001108524-26-000060",
+     "idx": 21
+    }
+   ]
+  },
+  {
+   "id": "duk-p26",
+   "question": "What if investors, regulators and customers want conflicting things from the utility?",
+   "cik": "0001326160",
+   "gold": [
+    {
+     "accession": "0001326160-25-000072",
+     "idx": 11
+    },
+    {
+     "accession": "0001326160-26-000014",
+     "idx": 12
+    }
+   ]
+  },
+  {
+   "id": "so-p28",
+   "question": "Could assaults on power plants or grid facilities disrupt service?",
+   "cik": "0000092122",
+   "gold": [
+    {
+     "accession": "0000092122-25-000018",
+     "idx": 6
+    },
+    {
+     "accession": "0000092122-26-000006",
+     "idx": 6
+    }
+   ]
+  },
+  {
+   "id": "cat-p29",
+   "question": "What if customers do not like the new machines the company designs?",
+   "cik": "0000018230",
+   "gold": [
+    {
+     "accession": "0000018230-25-000008",
+     "idx": 5
+    },
+    {
+     "accession": "0000018230-26-000008",
+     "idx": 5
+    }
+   ]
+  },
+  {
+   "id": "de-p30",
+   "question": "Could lawsuits and government probes damage the company's finances and reputation?",
+   "cik": "0000315189",
+   "gold": [
+    {
+     "accession": "0001104659-25-122321",
+     "idx": 26
+    },
+    {
+     "accession": "0001558370-24-016169",
+     "idx": 29
+    }
+   ]
+  },
+  {
+   "id": "unh-p31",
+   "question": "What happens if hackers steal health information or knock the company's systems offline?",
+   "cik": "0000731766",
+   "gold": [
+    {
+     "accession": "0000731766-26-000062",
+     "idx": 2
+    }
+   ]
+  },
+  {
+   "id": "cop-p32",
+   "question": "Can the company actually cut the greenhouse gases from its own operations as planned?",
+   "cik": "0001163165",
+   "gold": [
+    {
+     "accession": "0001163165-25-000012",
+     "idx": 3
+    },
+    {
+     "accession": "0001163165-26-000009",
+     "idx": 3
+    }
+   ]
+  },
+  {
+   "id": "v-p33",
+   "question": "What losses might the payments network face if a bank fails to pay for card transactions?",
+   "cik": "0001403161",
+   "gold": [
+    {
+     "accession": "0001403161-26-000134",
+     "idx": 13
+    }
+   ]
+  },
+  {
+   "id": "amt-p34",
+   "question": "Could storms, floods or fires damage the company's sites?",
+   "cik": "0001053507",
+   "gold": [
+    {
+     "accession": "0001053507-26-000035",
+     "idx": 24
+    }
+   ]
+  },
+  {
+   "id": "cvx-p35",
+   "question": "What if hackers attack the control systems at refineries or pipelines?",
+   "cik": "0000093410",
+   "gold": [
+    {
+     "accession": "0000093410-25-000009",
+     "idx": 3
+    },
+    {
+     "accession": "0000093410-26-000078",
+     "idx": 3
+    }
+   ]
+  },
+  {
+   "id": "ge-p36",
+   "question": "What if the company cannot refinance its borrowings or its credit rating falls?",
+   "cik": "0000040545",
+   "gold": [
+    {
+     "accession": "0000040545-26-000008",
+     "idx": 14
+    }
+   ]
+  },
+  {
+   "id": "amt-p37",
+   "question": "Could new wireless technology lessen the demand to lease space on towers?",
+   "cik": "0001053507",
+   "gold": [
+    {
+     "accession": "0001053507-25-000025",
+     "idx": 5
+    },
+    {
+     "accession": "0001053507-26-000035",
+     "idx": 6
+    }
+   ]
+  },
+  {
+   "id": "t-p38",
+   "question": "Could a court loss or regulator action force the company to pay large sums?",
+   "cik": "0000732717",
+   "gold": [
+    {
+     "accession": "0000732717-25-000013",
+     "idx": 21
+    },
+    {
+     "accession": "0000732717-26-000120",
+     "idx": 21
+    }
+   ]
+  },
+  {
+   "id": "jnj-p39",
+   "question": "Could new global minimum tax rules increase the company's tax bill?",
+   "cik": "0000200406",
+   "gold": [
+    {
+     "accession": "0000200406-25-000038",
+     "idx": 10
+    },
+    {
+     "accession": "0000200406-26-000016",
+     "idx": 10
+    }
+   ]
+  },
+  {
+   "id": "ms-p40",
+   "question": "What if purchases and partnerships do not deliver the benefits the firm expected?",
+   "cik": "0000895421",
+   "gold": [
+    {
+     "accession": "0000895421-25-000304",
+     "idx": 23
+    },
+    {
+     "accession": "0000895421-26-000086",
+     "idx": 21
+    }
+   ]
+  },
+  {
+   "id": "cvx-p41",
+   "question": "What if the assumptions the company used to prepare its accounts turn out wrong?",
+   "cik": "0000093410",
+   "gold": [
+    {
+     "accession": "0000093410-25-000009",
+     "idx": 14
+    },
+    {
+     "accession": "0000093410-26-000078",
+     "idx": 15
+    }
+   ]
+  },
+  {
+   "id": "pg-p42",
+   "question": "What if the company fails to realise planned cost savings and has trouble keeping staff during restructuring?",
+   "cik": "0000080424",
+   "gold": [
+    {
+     "accession": "0000080424-26-000103",
+     "idx": 13
+    }
+   ]
+  },
+  {
+   "id": "ge-p43",
+   "question": "What if suppliers cannot deliver enough parts or materials?",
+   "cik": "0000040545",
+   "gold": [
+    {
+     "accession": "0000040545-25-000015",
+     "idx": 9
+    },
+    {
+     "accession": "0000040545-26-000008",
+     "idx": 9
+    }
+   ]
+  },
+  {
+   "id": "jpm-p44",
+   "question": "What if the bank's financial reporting controls are inadequate?",
+   "cik": "0000019617",
+   "gold": [
+    {
+     "accession": "0001628280-26-008131",
+     "idx": 32
+    }
+   ]
+  },
+  {
+   "id": "ba-p45",
+   "question": "Is it hard to predict how court cases and government investigations will end for the company?",
+   "cik": "0000012927",
+   "gold": [
+    {
+     "accession": "0001628280-26-004357",
+     "idx": 16
+    }
+   ]
+  },
+  {
+   "id": "crm-p46",
+   "question": "Could outsiders claim the company copies their patents or other intellectual property?",
+   "cik": "0001108524",
+   "gold": [
+    {
+     "accession": "0001108524-25-000006",
+     "idx": 20
+    },
+    {
+     "accession": "0001108524-26-000060",
+     "idx": 19
+    }
+   ]
+  },
+  {
+   "id": "tmus-p47",
+   "question": "Has the company been hacked, and could customer information leak?",
+   "cik": "0001283699",
+   "gold": [
+    {
+     "accession": "0001283699-26-000010",
+     "idx": 1
+    }
+   ]
+  },
+  {
+   "id": "duk-p48",
+   "question": "What if the number of homes and businesses buying power grows slowly?",
+   "cik": "0001326160",
+   "gold": [
+    {
+     "accession": "0001326160-25-000072",
+     "idx": 10
+    },
+    {
+     "accession": "0001326160-26-000014",
+     "idx": 11
+    }
+   ]
+  },
+  {
+   "id": "gs-p49",
+   "question": "What if the money managed for clients earns poor returns?",
+   "cik": "0000886982",
+   "gold": [
+    {
+     "accession": "0000886982-25-000005",
+     "idx": 4
+    },
+    {
+     "accession": "0000886982-26-000091",
+     "idx": 4
+    }
+   ]
+  },
+  {
+   "id": "googl-p50",
+   "question": "What problems arise from spam and low-quality material posted on the company's sites?",
+   "cik": "0001652044",
+   "gold": [
+    {
+     "accession": "0001652044-25-000014",
+     "idx": 14
+    },
+    {
+     "accession": "0001652044-26-000018",
+     "idx": 13
+    }
+   ]
+  },
+  {
+   "id": "ups-p51",
+   "question": "What if the company's biggest customer ships less with it by design?",
+   "cik": "0001090727",
+   "gold": [
+    {
+     "accession": "0001628280-26-008432",
+     "idx": 2
+    }
+   ]
+  },
+  {
+   "id": "nee-p52",
+   "question": "Could thin trading in power and gas markets limit hedging of operating risks?",
+   "cik": "0000753308",
+   "gold": [
+    {
+     "accession": "0000753308-25-000011",
+     "idx": 21
+    },
+    {
+     "accession": "0000753308-26-000015",
+     "idx": 22
+    }
+   ]
+  },
+  {
+   "id": "csco-p53",
+   "question": "What if resellers and distributors who sell the company's products change or struggle?",
+   "cik": "0000858877",
+   "gold": [
+    {
+     "accession": "0000858877-25-000111",
+     "idx": 6
+    },
+    {
+     "accession": "0000858877-26-000132",
+     "idx": 6
+    }
+   ]
+  },
+  {
+   "id": "nke-p54",
+   "question": "Could a big stake sale by the controlling holder push down the share price?",
+   "cik": "0000320187",
+   "gold": [
+    {
+     "accession": "0000320187-25-000047",
+     "idx": 33
+    },
+    {
+     "accession": "0000320187-26-000088",
+     "idx": 33
+    }
+   ]
+  },
+  {
+   "id": "fdx-p55",
+   "question": "What if the company cannot hire and keep workers or buy enough contracted trucking?",
+   "cik": "0001048911",
+   "gold": [
+    {
+     "accession": "0001048911-26-000105",
+     "idx": 19
+    }
+   ]
+  },
+  {
+   "id": "pld-p57",
+   "question": "Could the company be liable for contaminated land or hazardous substances on its properties?",
+   "cik": "0001045609",
+   "gold": [
+    {
+     "accession": "0000950170-25-021272",
+     "idx": 13
+    },
+    {
+     "accession": "0001193125-26-051453",
+     "idx": 13
+    }
+   ]
+  },
+  {
+   "id": "slb-p58",
+   "question": "Could political turmoil or new rules abroad hurt a company earning most revenue outside the US?",
+   "cik": "0000087347",
+   "gold": [
+    {
+     "accession": "0000950170-25-007638",
+     "idx": 1
+    },
+    {
+     "accession": "0001193125-26-021017",
+     "idx": 1
+    }
+   ]
+  },
+  {
+   "id": "abbv-p59",
+   "question": "What if outside suppliers and service providers fail to deliver for the drugmaker?",
+   "cik": "0001551152",
+   "gold": [
+    {
+     "accession": "0001551152-25-000020",
+     "idx": 10
+    },
+    {
+     "accession": "0001551152-26-000008",
+     "idx": 12
+    }
+   ]
+  },
+  {
+   "id": "c-p60",
+   "question": "How could uncertain and shifting rules for banks affect the firm?",
+   "cik": "0000831001",
+   "gold": [
+    {
+     "accession": "0000831001-26-000011",
+     "idx": 3
+    }
+   ]
+  },
+  {
+   "id": "cat-p61",
+   "question": "Could strong rivals force the company to cut prices?",
+   "cik": "0000018230",
+   "gold": [
+    {
+     "accession": "0000018230-25-000008",
+     "idx": 6
+    },
+    {
+     "accession": "0000018230-26-000008",
+     "idx": 6
+    }
+   ]
+  },
+  {
+   "id": "axp-p62",
+   "question": "What limits does the company face on paying shareholders and moving money out of its banking units?",
+   "cik": "0000004962",
+   "gold": [
+    {
+     "accession": "0000004962-25-000016",
+     "idx": 27
+    },
+    {
+     "accession": "0000004962-26-000080",
+     "idx": 28
+    }
+   ]
+  },
+  {
+   "id": "vz-p63",
+   "question": "What if telecom regulators change the rules the company must follow?",
+   "cik": "0000732712",
+   "gold": [
+    {
+     "accession": "0000732712-25-000006",
+     "idx": 9
+    },
+    {
+     "accession": "0000732712-26-000007",
+     "idx": 9
+    }
+   ]
+  },
+  {
+   "id": "ko-p64",
+   "question": "How could rising temperatures and climate legislation affect the beverage maker?",
+   "cik": "0000021344",
+   "gold": [
+    {
+     "accession": "0000021344-25-000011",
+     "idx": 40
+    },
+    {
+     "accession": "0001628280-26-010047",
+     "idx": 40
+    }
+   ]
+  },
+  {
+   "id": "cmcsa-p65",
+   "question": "Could the company be unable to get the equipment and software it needs from vendors?",
+   "cik": "0001166691",
+   "gold": [
+    {
+     "accession": "0001166691-25-000011",
+     "idx": 7
+    },
+    {
+     "accession": "0001628280-26-004994",
+     "idx": 7
+    }
+   ]
+  },
+  {
+   "id": "orcl-p66",
+   "question": "Might deals and partnerships fail to meet their financial goals?",
+   "cik": "0001341439",
+   "gold": [
+    {
+     "accession": "0001193125-26-277521",
+     "idx": 13
+    }
+   ]
+  },
+  {
+   "id": "pep-p67",
+   "question": "What happens to borrowing costs if rating agencies lower the company's grade?",
+   "cik": "0000077476",
+   "gold": [
+    {
+     "accession": "0000077476-25-000007",
+     "idx": 19
+    },
+    {
+     "accession": "0000077476-26-000007",
+     "idx": 19
+    }
+   ]
+  },
+  {
+   "id": "lly-p68",
+   "question": "What are the downsides of depending on outside partners and outsourced work?",
+   "cik": "0000059478",
+   "gold": [
+    {
+     "accession": "0000059478-26-000013",
+     "idx": 9
+    }
+   ]
+  },
+  {
+   "id": "bac-p69",
+   "question": "How does competition from other banks and fintech firms affect the company?",
+   "cik": "0000070858",
+   "gold": [
+    {
+     "accession": "0000070858-25-000139",
+     "idx": 23
+    },
+    {
+     "accession": "0000070858-26-000157",
+     "idx": 23
+    }
+   ]
+  },
+  {
+   "id": "nflx-p70",
+   "question": "Does committing to pay for shows and films years ahead reduce flexibility?",
+   "cik": "0001065280",
+   "gold": [
+    {
+     "accession": "0001065280-25-000044",
+     "idx": 21
+    },
+    {
+     "accession": "0001065280-26-000034",
+     "idx": 21
+    }
+   ]
+  },
+  {
+   "id": "pg-p71",
+   "question": "What risks come from selling products in around 180 countries, such as currency problems?",
+   "cik": "0000080424",
+   "gold": [
+    {
+     "accession": "0000080424-25-000076",
+     "idx": 0
+    },
+    {
+     "accession": "0000080424-26-000103",
+     "idx": 0
+    }
+   ]
+  },
+  {
+   "id": "jnj-p72",
+   "question": "Could wars and global tensions disrupt the company's worldwide business?",
+   "cik": "0000200406",
+   "gold": [
+    {
+     "accession": "0000200406-25-000038",
+     "idx": 14
+    },
+    {
+     "accession": "0000200406-26-000016",
+     "idx": 14
+    }
+   ]
+  },
+  {
+   "id": "lly-p73",
+   "question": "What if competing drugs and generics cut into the company's sales?",
+   "cik": "0000059478",
+   "gold": [
+    {
+     "accession": "0000059478-26-000013",
+     "idx": 1
+    }
+   ]
+  },
+  {
+   "id": "dis-p74",
+   "question": "What obligations and risks arise from sustainability and governance rules and reporting?",
+   "cik": "0001744489",
+   "gold": [
+    {
+     "accession": "0001744489-25-000155",
+     "idx": 8
+    },
+    {
+     "accession": "0001744489-26-000066",
+     "idx": 8
+    }
+   ]
+  }
+ ]
+}

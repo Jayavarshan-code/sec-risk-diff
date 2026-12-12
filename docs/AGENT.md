@@ -9,7 +9,7 @@ Code does everything it can do exactly; the model writes and fixes the answer, n
 ## Flow
 
 ```
-route -> smalltalk | filings | clarify | refuse           answered without a model
+route -> smalltalk | filings | clarify | unknown_company | refuse   answered without a model
       -> retrieve -> answer -> verify -> done             lookup, cross-company
       -> changes  -> answer -> verify -> done             what changed (one or more companies)
                               verify -> repair -> answer  at most 2 retries
@@ -17,9 +17,10 @@ route -> smalltalk | filings | clarify | refuse           answered without a mod
 
 | Node | Who | What it does |
 |---|---|---|
-| `route` | rules | smalltalk, filings_info, compare_years (one company + change words), compare_multi (2+ companies + change words), cross_company, clarify (change words, no company, no topic), lookup, refuse |
+| `route` | rules | smalltalk, filings_info, compare_years (one company + change words), compare_multi (2+ companies + change words), cross_company, clarify (change words, no company, no topic), unknown_company ("What does Peloton say ..." when Peloton is not loaded), lookup, refuse |
+| `unknown_company` | code | refuses with "I have no filings for X"; found by `search.unknown_subject`. Found by testing: such a question was answered, with verified quotes, from other companies' filings |
 | `clarify` | code | "Which company do you mean?" with examples; no model call |
-| `retrieve` | code | `Searcher` (vector by default; balanced across named companies), then fit to the prompt budget |
+| `retrieve` | code | `Searcher` (auto mode by default: vector for a question, hybrid for a statement; balanced across named companies), then fit to the prompt budget |
 | `changes` | code | per company (max 3): align the two latest filings; passages = topic search in those two filings, new risks, the changed wording of modified risks (newer excerpt, then matching older excerpt), the two most-edited "unchanged" risks, removed risks |
 | `answer` | model, temperature 0 | claims, each with a passage number and a quote |
 | `verify` | code | checks every quote word for word; re-attributes a wrongly numbered citation |

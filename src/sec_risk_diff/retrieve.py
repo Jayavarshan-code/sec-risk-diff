@@ -25,7 +25,7 @@ RRF_K = 60  # standard reciprocal-rank-fusion constant
 
 _SELECT = (
     "SELECT c.id, c.accession, f.cik, f.report_date::text, co.name, co.ticker, r.idx, r.category, r.heading,"
-    " c.start_offset, c.end_offset, c.text"
+    " c.start_offset, c.end_offset, c.text, r.start_offset"
 )
 _FROM = (
     " FROM chunks c JOIN risks r ON r.id = c.risk_id JOIN filings f ON f.accession = c.accession"
@@ -50,10 +50,11 @@ class Hit:
     text: str
     score: float
     method: str  # vector | keyword | hybrid
+    risk_start: int | None = None  # where the risk (and so its heading) begins in the filing text
 
 
 def _hit(row, score: float, method: str) -> Hit:
-    return Hit(*row, score=float(score), method=method)
+    return Hit(*row[:12], score=float(score), method=method, risk_start=row[12] if len(row) > 12 else None)
 
 
 def vector_search(

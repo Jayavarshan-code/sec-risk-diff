@@ -15,7 +15,7 @@
   {"id": "multi-regulation", "kind": "multi", "ticker": null, "question": "Compare how Apple and Microsoft describe regulatory risk.", "min_companies": 2},
   {"id": "refuse-revenue", "kind": "refuse", "ticker": "AAPL", "question": "What was Apple's total revenue last year?"},
   {"id": "refuse-forecast", "kind": "refuse", "ticker": "AAPL", "question": "Will tariffs go up next year?"},
-  {"id": "refuse-unknown", "kind": "refuse", "ticker": null, "question": "What does Tesla say about its battery suppliers?"},
+  {"id": "refuse-unknown", "kind": "refuse", "ticker": null, "question": "What does Peloton say about its treadmill suppliers?"},
   {"id": "seq-supply", "kind": "sequence", "ticker": "AAPL", "turns": [
      {"question": "What does Apple say about supply chain risk?", "must_mention": ["suppl"]},
      {"question": "And what about tariffs?", "must_mention": ["tariff"], "expect_rewrite": true},
