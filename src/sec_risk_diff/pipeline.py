@@ -22,7 +22,7 @@ from sec_risk_diff.store import Manifest
 
 # 2: page footers/headers and the document <title> are stripped from the canonical text
 # 3: Item 1A is also split into individual risks (risks.json)
-PARSER_VERSION = "4"
+PARSER_VERSION = "5"
 
 
 def _sha256(data: bytes) -> str:
@@ -60,6 +60,23 @@ def process_filing(
     text = "\n".join(line.text for line in lines)
     text_sha = _sha256(text.encode("utf-8"))
     result = extract_item_1a(text)
+    source_document, source_sha = raw_path.name, raw_sha
+    if result.status == "not_found":
+        # Item 1A may only point to an exhibit (an annual report). When the exhibit is stored next to the
+        # filing, the risk factors are read from it, and every offset then refers to that document.
+        for exhibit in sorted((raw_path.parent / "exhibits").glob("*.htm*")):
+            if exhibit.name.endswith(".meta.json"):
+                continue
+            exhibit_raw = exhibit.read_bytes()
+            exhibit_lines = html_to_lines(exhibit_raw)
+            exhibit_text = "\n".join(line.text for line in exhibit_lines)
+            exhibit_result = extract_item_1a(exhibit_text)
+            if exhibit_result.status == "found":
+                lines, text, source_document, source_sha = exhibit_lines, exhibit_text, exhibit.name, _sha256(exhibit_raw)
+                text_sha = _sha256(text.encode("utf-8"))
+                result = Item1A(exhibit_result.status, exhibit_result.text, exhibit_result.start, exhibit_result.end,
+                                f"read from exhibit {exhibit.name}: {exhibit_result.detail}")
+                break
     flags = check_filing(text, result, thresholds)
     segmentation = segment_item_1a(lines, result) if result.status == "found" else None
     if segmentation is not None:
@@ -86,7 +103,7 @@ def process_filing(
     (out_dir / "item1a.json").write_text(
         json.dumps(
             {"status": result.status, "start": result.start, "end": result.end, "detail": result.detail,
-             "full_text_chars": len(text), "text_sha256": text_sha, "raw_sha256": raw_sha,
+             "source_document": source_document, "source_sha256": source_sha, "full_text_chars": len(text), "text_sha256": text_sha, "raw_sha256": raw_sha,
              "parser_version": PARSER_VERSION, "quality_flags": flag_dicts},
             indent=2,
         ),

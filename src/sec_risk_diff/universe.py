@@ -182,6 +182,37 @@ def reparse_all(raw_dir: Path, processed_dir: Path, *, manifest, process: Callab
     return counts
 
 
+def filings_pointing_to_exhibits(processed_dir: Path) -> list[tuple[str, str]]:
+    """(cik, accession) of every filing whose Item 1A was not found because it points to another document."""
+    out = []
+    for path in sorted(Path(processed_dir).glob("*/*/item1a.json")):
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        if meta.get("status") == "not_found" and "points to another document" in meta.get("detail", ""):
+            out.append((path.parent.parent.name, path.parent.name))
+    return out
+
+
+def fetch_exhibits(client, raw_dir: Path, processed_dir: Path, *, manifest, process: Callable,
+                   say: Callable[[str], None] = print) -> dict[str, int]:
+    """For each filing that only points to an exhibit: download the exhibit, then parse the filing again.
+    Needs the network for the download only; the parse reads the stored exhibit."""
+    counts = {"found": 0, "not_found": 0, "no_exhibit": 0, "error": 0}
+    for cik, accession in filings_pointing_to_exhibits(processed_dir):
+        try:
+            if not client.download_exhibits(cik, accession):
+                counts["no_exhibit"] += 1
+                say(f"{cik}/{accession}: no annual-report exhibit listed")
+                continue
+            main = next(p for p in raw_filings(raw_dir) if p.parent.name == accession)
+            status = process(main, processed_dir, manifest=manifest).item1a.status
+            say(f"{cik}/{accession}: {status}")
+        except Exception as exc:
+            status = "error"
+            say(f"{cik}/{accession}: error {exc.__class__.__name__}: {str(exc)[:120]}")
+        counts[status] = counts.get(status, 0) + 1
+    return counts
+
+
 def backfill_companies(conn, client, raw_dir: Path) -> list[Company]:
     """Fill in name and ticker for companies in the database that lack them (they were fetched
     before company.json was always written). One EDGAR request per company; returns what was set."""

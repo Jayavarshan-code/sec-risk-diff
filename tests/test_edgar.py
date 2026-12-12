@@ -255,3 +255,38 @@ def test_company_info_comes_from_the_same_request_as_the_filing_list(tmp_path):
 def test_company_info_tolerates_missing_name_and_tickers(tmp_path):
     client = _client(tmp_path, lambda r: httpx.Response(200, json=SUBMISSIONS))
     assert client.company_info("320193") == {"cik": "0000320193", "name": None, "tickers": []}
+
+
+# --- exhibits: a filing whose Item 1A only points to an annual report ---
+
+INDEX_PAGE = """<table class="tableFile"><tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th><th>Size</th></tr>
+<tr><td>1</td><td>FORM 10-K</td><td><a href="/ix?doc=/Archives/edgar/data/9/000000000926000001/main.htm">main.htm</a> &nbsp; iXBRL</td><td>10-K</td><td>10</td></tr>
+<tr><td>2</td><td>EXHIBIT 13</td><td><a href="/ix?doc=/Archives/edgar/data/9/000000000926000001/annual.htm">annual.htm</a></td><td>EX-13</td><td>20</td></tr>
+<tr><td>3</td><td>EXHIBIT 21</td><td><a href="/Archives/edgar/data/9/000000000926000001/ex21.htm">ex21.htm</a></td><td>EX-21</td><td>5</td></tr>
+<tr><td>4</td><td>GRAPHIC</td><td><a href="/Archives/edgar/data/9/000000000926000001/logo.jpg">logo.jpg</a></td><td>GRAPHIC</td><td>5</td></tr></table>"""
+
+
+def test_the_index_page_lists_each_document_with_its_type():
+    from sec_risk_diff.ingest.edgar import parse_index_documents
+    assert parse_index_documents(INDEX_PAGE) == [("main.htm", "10-K"), ("annual.htm", "EX-13"), ("ex21.htm", "EX-21"), ("logo.jpg", "GRAPHIC")]
+
+
+def test_only_the_annual_report_exhibit_is_downloaded_and_it_is_stored_with_a_sidecar(tmp_path):
+    asked = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        if request.url.path.endswith("-index.htm"):
+            return httpx.Response(200, text=INDEX_PAGE)
+        return httpx.Response(200, content=b"<html>annual report</html>")
+
+    client = _client(tmp_path, handler)
+    stored = client.download_exhibits("0000000009", "0000000009-26-000001")
+    assert [p.name for p in stored] == ["annual.htm"]
+    assert stored[0].parent == tmp_path / "0000000009" / "0000000009-26-000001" / "exhibits"
+    assert stored[0].read_bytes() == b"<html>annual report</html>"
+    assert json.loads(stored[0].with_name("annual.htm.meta.json").read_text())["type"] == "EX-13"
+    assert not any(p.endswith(("ex21.htm", "logo.jpg", "main.htm")) for p in asked)
+    asked.clear()
+    assert client.download_exhibits("0000000009", "0000000009-26-000001") == stored
+    assert [p for p in asked if not p.endswith("-index.htm")] == []   # a stored exhibit is not fetched again

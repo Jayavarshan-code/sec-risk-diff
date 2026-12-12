@@ -13,6 +13,7 @@ citation can be traced back to bytes that never changed.
 
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -23,7 +24,22 @@ import httpx
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 SUBMISSIONS_PAGE_URL = "https://data.sec.gov/submissions/{name}"
+INDEX_URL = "https://www.sec.gov/Archives/edgar/data/{cik_int}/{accession_nodash}/{accession}-index.htm"
 ARCHIVE_URL = "https://www.sec.gov/Archives/edgar/data/{cik_int}/{accession_nodash}/{document}"
+
+
+def parse_index_documents(html: str) -> list[tuple[str, str]]:
+    """(document name, type) for each row of a filing's index page, e.g. ("wfc-20251231.htm", "EX-13")."""
+    out = []
+    for row in re.finditer(r"<tr[^>]*>(.*?)</tr>", html, re.S):
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", row.group(1), re.S)
+        if len(cells) < 4:
+            continue
+        link = re.search(r'<a href="[^"]*/([^"/]+)"', cells[2])
+        kind = re.sub(r"<[^>]+>|&nbsp;", " ", cells[3]).strip()
+        if link and kind:
+            out.append((link.group(1), kind))
+    return out
 
 
 class UnknownTickerError(LookupError):
@@ -175,6 +191,29 @@ class EdgarClient:
             found.sort(key=lambda x: x.filing_date, reverse=True)
             filings.extend(found[: n - len(filings)])
         return filings
+
+    def download_exhibits(self, cik: str, accession: str, *, kinds: tuple[str, ...] = ("EX-13",)) -> list[Path]:
+        """Fetch the exhibits of a filing whose Item 1A only points to them (an annual report, exhibit 13).
+
+        They are stored under raw/<cik>/<accession>/exhibits/, untouched and with a sidecar like the main
+        document, so a later parse can use them with no network. Returns the files now stored."""
+        index = self._get(INDEX_URL.format(cik_int=int(cik), accession_nodash=accession.replace("-", ""), accession=accession)).text
+        folder = self.raw_dir / cik / accession / "exhibits"
+        stored = []
+        for name, kind in parse_index_documents(index):
+            if not any(kind == k or kind.startswith(k + ".") for k in kinds) or not name.lower().endswith((".htm", ".html")):
+                continue
+            path = folder / name
+            if not path.exists():
+                url = ARCHIVE_URL.format(cik_int=int(cik), accession_nodash=accession.replace("-", ""), document=name)
+                content = self._get(url).content
+                folder.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+                path.with_name(name + ".meta.json").write_text(json.dumps({
+                    "url": url, "accession": accession, "type": kind, "sha256": hashlib.sha256(content).hexdigest(),
+                    "bytes": len(content), "fetched_at": datetime.now(timezone.utc).isoformat()}, indent=2))
+            stored.append(path)
+        return stored
 
     def raw_path(self, filing: Filing) -> Path:
         return self.raw_dir / filing.cik / filing.accession / filing.primary_document

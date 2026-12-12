@@ -139,6 +139,37 @@ def _load_risks(accession: str) -> list[Risk] | None:
     return [Risk(**r) for r in data["risks"]]
 
 
+def _judge_candidates(args: argparse.Namespace) -> int:
+    """List risks called "unchanged" although their text differs, with the word-level edits, for hand
+    labelling (substantive or cosmetic). With --run, a model also gives its verdict (needs the GPU)."""
+    from sec_risk_diff import judge
+    llm = make_llm(args) if args.run else None
+    out = []
+    with database.connect() as conn:
+        pairs = conn.execute(
+            "SELECT co.ticker, f.cik, array_agg(f.accession ORDER BY f.report_date DESC) FROM filings f"
+            " JOIN companies co ON co.cik = f.cik GROUP BY co.ticker, f.cik HAVING count(*) >= 2 ORDER BY 1").fetchall()
+    for ticker, cik, accessions in pairs:
+        new, old = _load_risks(accessions[0]), _load_risks(accessions[1])
+        if old is None or new is None:
+            continue
+        for m in judge.candidates(align_risks(old, new)):
+            edits = judge.word_edits(judge._raw(m.old), judge._raw(m.new))
+            row = {"ticker": ticker, "old_accession": accessions[1], "new_accession": accessions[0],
+                   "old_idx": m.old.index, "new_idx": m.new.index, "heading": m.new.heading, "ratio": round(m.ratio, 4),
+                   "edits": [dataclasses.asdict(e) for e in edits[:judge.MAX_EDITS]], "label": None}
+            if llm is not None:
+                v = judge.judge_pair(m, llm)
+                row["model"] = {"label": v.label, "substantive": v.substantive, "quote": v.quote, "reason": v.reason, "verified": v.verified}
+            out.append(row)
+    Path(args.out).write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(f"{len(out)} unchanged-but-different pairs from {len(pairs)} companies -> {args.out}")
+    if args.run:
+        flipped = sum(r["model"]["label"] == "modified" for r in out)
+        print(f"model + verified quote would relabel {flipped} as modified")
+    return 0
+
+
 def _analyze(args: argparse.Namespace) -> int:
     old_dir = next(iter(sorted(config.PROCESSED_DIR.glob(f"*/{args.old}"))), None)
     new_dir = next(iter(sorted(config.PROCESSED_DIR.glob(f"*/{args.new}"))), None)
@@ -382,6 +413,19 @@ def _reparse(args: argparse.Namespace) -> int:
     finally:
         manifest.close()
     print("reparsed: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    print("next: `db load` to bring the database up to date")
+    return 0
+
+
+def _fetch_exhibits(args: argparse.Namespace) -> int:
+    client = EdgarClient(config.sec_user_agent(), raw_dir=config.RAW_DIR)
+    manifest = Manifest(config.MANIFEST_PATH)
+    try:
+        counts = universe.fetch_exhibits(client, config.RAW_DIR, config.PROCESSED_DIR, manifest=manifest, process=process_filing)
+    finally:
+        client.close()
+        manifest.close()
+    print("exhibits: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     print("next: `db load` to bring the database up to date")
     return 0
 
@@ -875,6 +919,14 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("reparse", help="parse every downloaded filing again with the current parser (offline)")
     rp.add_argument("--quiet", action="store_true", help="print only the totals")
     rp.set_defaults(func=_reparse)
+    jc = sub.add_parser("judge-candidates", help="export risks called unchanged though their text differs, for hand labelling; --run adds a model verdict")
+    jc.add_argument("--out", default="eval/judge_candidates.json")
+    jc.add_argument("--run", action="store_true", help="also ask the model (needs OLLAMA_BASE_URL / a GPU)")
+    jc.add_argument("--model", default="qwen3:8b")
+    jc.add_argument("--num-ctx", type=int, default=16384)
+    jc.set_defaults(func=_judge_candidates)
+    fe = sub.add_parser("fetch-exhibits", help="download the annual-report exhibit for filings whose Item 1A only points to it, and parse them")
+    fe.set_defaults(func=_fetch_exhibits)
     bf = sub.add_parser("backfill-companies", help="fill in missing company names and tickers from EDGAR")
     bf.set_defaults(func=_backfill_companies)
     agent_cmd = sub.add_parser("agent", help="chat through the LangGraph agent (routes, retrieves, verifies, repairs)")

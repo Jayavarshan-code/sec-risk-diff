@@ -38,31 +38,30 @@ Supporting: `backup.py`, `classify.py` + `features.py` (own model), `evaluate.py
 
 **Analysis** (`qwen3:4b`, code-picked candidates; [ANALYSIS_QUALITY.md](ANALYSIS_QUALITY.md)): Apple 21/21 analyses verified, quotes 61/61, claims 49/49, key changes found 13/15 (87%), "new risk" mislabels 2/20. Microsoft 17/17, quotes 47/47, claims 40/40, key changes 11/13 (85%), mislabels 2/14. Every quote is checked by code; a real quote used for a wrong conclusion is not caught by the verifier.
 
-**Retrieval** ([RAG_QUALITY.md](RAG_QUALITY.md)): on 30 hand-written, company-filtered questions, `nomic+prefix+header` vector gets hit@1 0.97, MRR 0.98; hybrid 0.93 and 0.95 (inside the noise); MMR rerank hurt (recall@5 0.98 to 0.79 at lambda 0.5). Chunk size 2,400 favoured, but that table counted chunks, not risks.
+**Retrieval** ([RAG_QUALITY.md](RAG_QUALITY.md)): on 103 paraphrased questions across 57 companies, `nomic+prefix+header` vector gets hit@1 0.83 (0.75-0.89), hybrid 0.72, keyword 0.55; on 351 generated sentences the order reverses (hybrid 0.65, keyword 0.66, vector 0.59). The default is therefore `auto`: a question phrased as a question goes to vector, a statement or keywords to hybrid, keyword if the embedder is down. MMR rerank gives no gain. Chunk size 2,400:200 is kept: smaller sizes are not clearly better on 351 questions (ranges include zero), 4,000 is clearly worse.
+
+**Answers** (`answer-eval`, 16 cases, `qwen3:8b`): plain pipeline and agent both pass 9-10 of 16, with 14-15 of 18-19 quotes verified. The agent did not beat plain `ask`; it helps on the multi-company comparison. A bug found by this run (a question about a company we do not hold was answered from other companies' filings) is fixed in code, not yet re-run with a model.
 
 **Latency** (warm, Colab T4, `qwen3:8b`): about 9 s per question (tunnel 1.9 s, embedding 0.6 s, pgvector 0.06 s, model 6.1 s).
 
 **Own model:** logistic regression, 12 features, leave-one-company-out on 91 pairs; it did not beat the simple rule at the time (0.85 vs 0.92 at the old 98% threshold). Not wired into `align`.
 
-**Tests:** 600 passed, offline. The verifier, loader, retrieval fusion, report and ask were checked by deliberately breaking the code and confirming a test fails.
+**Tests:** 619 passed, offline. The verifier, loader, retrieval fusion, report, ask and the agent were checked by deliberately breaking the code and confirming a test fails.
 
 ## Known problems
 
-- The new risk-level metric, the 351-question generated set (`eval/rag_synth.json`) and `--expand` are built and unit-tested but **not yet run on the real data**; the chunk-size sweep must be repeated with them. This needs the GPU for speed.
-- `answer-eval` (full pipeline answers) and the multi-turn chat test were built but never run against a real model. The 8B-vs-4B analysis comparison is also open.
-- Generated questions reuse the filing's own wording, so they favour word overlap.
-- Not parsed: General Electric, Wells Fargo (risk factors in an exhibit). Intel segments poorly. Single added words inside long risks are still labelled unchanged.
-- All keys were written by one labeller, not independently reviewed.
-- Only the primary filing document is fetched; 10-Q, 20-F, 8-K not supported.
+- **Parsing:** Intel segments poorly and is flagged. General Electric and Wells Fargo now parse (GE through a run-in heading rule, Wells Fargo by reading its annual-report exhibit with `fetch-exhibits`); both need `rag-index` on the GPU for their newest chunks.
+- **Short additions inside long risks labelled "unchanged":** `judge.py` (model says whether an edit is substantive, code verifies its quote at a real edit) is built and unit-tested, but not measured: it needs about 30 hand-labelled pairs and the GPU. The agent works around the problem by excerpting the two most-edited "unchanged" risks.
+- **Answer failures not diagnosed with a model:** `latest-msft` (refused though answerable), `aapl-notice`, `aapl-tariffs`, `multi-regulation`, the multi-turn follow-up rewrite.
+- **Evaluation limits:** all keys and the 73 paraphrased questions were written by one labeller (the paraphrased set's gold is correct by construction, so similar risks of one company can mark a right hit wrong); the auto-mode rule separates the two question sets by construction and has not been checked on real users' queries; the chunk-size sweep on the 103 questions failed on a tunnel timeout.
+- Only the primary document (and, for pointer filings, exhibit 13) is fetched; 10-Q, 20-F, 8-K are not supported.
 
 ## The agent (LangGraph)
 
 Built: `python -m sec_risk_diff agent`. A fixed graph (route, retrieve or changes, answer, verify, repair) where rules route, code retrieves and verifies, and the model only writes and repairs the answer. Handles lookups, cross-company questions, "what changed" for up to 3 companies, "which filings", and asks which company when a change question names none. Details, limits and what was and was not checked: [AGENT.md](AGENT.md).
 
-**Not yet done:** the agent has never run with a real model (needs the GPU); its answers have not been compared with plain `ask` on a fixed question set; the router is rules only.
+**Since built:** `auto` search mode, quotes taken from a risk's title verified at the title's offset, and a refusal for companies we do not hold. **Not yet done:** the router is rules only; the agent has no answer cache.
 
-## Next
+## Status and next
 
-1. On the GPU: `rag-eval` on the 351 generated questions, the repeated chunk-size sweep, the `--expand` comparison, `answer-eval` and a multi-turn chat test, then the agent against `ask` on a fixed question set (verified-quote rate, answer correctness, calls, latency).
-2. A company-wide change overview, computed by code from the alignments.
-3. Backlog: exhibit-following for Wells Fargo, GE investigation, 10-Q support (see DATA_COVERAGE.md).
+The 10-K project is wrapped. What a continuation would do, in order: (1) on the GPU, `rag-index` for Wells Fargo and GE, `answer-eval` to confirm the unknown-company fix, then diagnose the open answer failures; (2) hand-label about 30 near-identical pairs (`judge-candidates`) and measure the judge; (3) 10-Q support (design agreed: content kind full/delta/none, threads); (4) a company-wide change overview computed from the alignments.

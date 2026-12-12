@@ -135,3 +135,31 @@ def test_cli_extract_index_search_status(tmp_path, raw_filing, monkeypatch, caps
     assert "item1A found" in status and "via hash-256" in status
 
     assert cli.main(["search", "x", "--embedder", "ollama"]) == 2  # index was built with a different embedder
+
+
+# --- Item 1A that only points to an exhibit (Wells Fargo): the stored exhibit is read instead ---
+
+def test_a_filing_that_only_points_to_an_exhibit_is_read_from_the_stored_exhibit(tmp_path):
+    main = tmp_path / "raw" / "0000000002" / "0000000002-26-000001" / "filing.htm"
+    main.parent.mkdir(parents=True)
+    main.write_text("""<html><body><div>Item 1A. Risk Factors</div>
+        <p>Information in response to this item can be found in the 2025 Annual Report to Shareholders under Risk Factors. That information is incorporated by reference.</p>
+        <div>Item 1B. Unresolved Staff Comments</div><p>None.</p><div>Item 2. Properties</div><p>HQ.</p></body></html>""", encoding="utf-8")
+    processed = tmp_path / "processed"
+    first = process_filing(main, processed)
+    assert first.item1a.status == "not_found"            # nothing stored yet: reported as before
+
+    (main.parent / "exhibits").mkdir()
+    risks = "".join(f"<p><b><i>Risk {i} could materially harm our business and results.</i></b> {TOPICS[i % 4]} We cannot be certain these measures will suffice (variant {i}).</p>" for i in range(8))
+    (main.parent / "exhibits" / "annual.htm").write_text(
+        f"<html><body><p>Financial review</p><div>Risk Factors</div>{risks}<div>Controls and Procedures</div><p>None.</p></body></html>",
+        encoding="utf-8")
+    again = process_filing(main, processed)
+    out = processed / "0000000002" / "0000000002-26-000001"
+    meta = json.loads((out / "item1a.json").read_text(encoding="utf-8"))
+    assert again.item1a.status == "found" and "read from exhibit annual.htm" in again.item1a.detail
+    assert meta["source_document"] == "annual.htm"
+    full = (out / "full.txt").read_text(encoding="utf-8")
+    assert "Financial review" in full and "Information in response" not in full      # offsets refer to the exhibit text
+    assert full[meta["start"]:meta["end"]] == (out / "item1a.txt").read_text(encoding="utf-8")
+    assert len(json.loads((out / "risks.json").read_text(encoding="utf-8"))["risks"]) == 8
